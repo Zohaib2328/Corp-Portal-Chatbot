@@ -1,0 +1,9 @@
+team_id,name,email,webhook_url,hours,backup_team,escalation_manager
+SUPPORT,Corporate Support,support@demo-portal.example,,Mon-Fri 08:00-20:00,OPS,support.lead@demo-portal.example
+OPS,Disbursement Operations,ops@demo-portal.example,,Mon-Sun 07:00-22:00,SUPPORT,ops.lead@demo-portal.example
+FRAUD,Fraud & Risk,fraud@demo-portal.example,,24/7,SECURITY,fraud.head@demo-portal.example
+COMPLIANCE,Compliance & AML,compliance@demo-portal.example,,Mon-Fri 09:00-17:00,FRAUD,compliance.head@demo-portal.example
+SECURITY,Information Security,security@demo-portal.example,,24/7,FRAUD,ciso@demo-portal.example
+FINANCE,Finance & Settlement,settlement@demo-portal.example,,Mon-Fri 09:00-18:00,OPS,finance.lead@demo-portal.example
+PLATFORM,Platform Support,platform@demo-portal.example,,24/7,SUPPORT,platform.lead@demo-portal.example
+RM,Relationship Management,rm@demo-portal.example,,Mon-Fri 09:00-17:00,SUPPORT,rm.head@demo-portal.example

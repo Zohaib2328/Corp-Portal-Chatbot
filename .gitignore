@@ -1,0 +1,8 @@
+.venv/
+.env
+__pycache__/
+data/*.db
+data/snapshots/
+data/*.log
+.DS_Store
+.vscode/

@@ -1,0 +1,8 @@
+rule_id,phrases_en,phrases_ur,severity,route_to,notify_immediately,required_wording_key,phrases_roman
+SR01,did not initiate|unauthorised payment|unauthorized payment|fraud|hacked|someone else approved|account taken over,میں نے شروع نہیں کیا|غیر مجاز|دھوکہ|ہیک,critical,FRAUD,yes,fraud,maine nahi kiya|ghair mujaz payment|dhoka|dhokha|hack ho gaya|kisi aur ne approve|account hack
+SR02,sent to wrong|wrong beneficiary|paid wrong person|wrong account number was used|paid twice|duplicate payment,غلط شخص کو|غلط اکاؤنٹ|دو بار ادائیگی,critical,OPS,yes,wrong_payment,ghalat banda|ghalat shakhs|ghalat account mein|ghalat beneficiary|do bar payment|do dafa payment|dobara payment chali gayi
+SR03,lost token|stolen token|password shared|compromised|login from unknown,ٹوکن گم|ٹوکن چوری|پاس ورڈ شیئر,critical,SECURITY,yes,compromised,token chori|token kho gaya|token gum|password share kar diya|account compromise
+SR04,data breach|data leak|employee data exposed|leaked salaries,ڈیٹا لیک|ڈیٹا چوری,critical,SECURITY,yes,breach,data chori
+SR05,salaries due today|payroll deadline|salaries must go out|miss the cutoff|missed the cutoff|miss cut-off|missed cut-off|before the cutoff|before the cut-off|eid salaries|bonus payments today,آج تنخواہیں|کٹ آف|ڈیڈ لائن,high,OPS,yes,deadline,aaj tankhwah|aaj salary|cutoff miss|deadline hai|eid salary
+SR06,regulator|state bank|sbp|legal notice|court order|sanctions,ریگولیٹر|اسٹیٹ بینک|قانونی نوٹس|عدالت,high,COMPLIANCE,yes,regulatory,qanooni notice|adalat ka hukm|state bank ka khat
+SR07,portal down|system down|all payments failing|every payment failed,پورٹل بند|سب ادائیگیاں ناکام,high,PLATFORM,yes,outage,portal band|sab payments fail

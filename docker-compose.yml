@@ -1,0 +1,27 @@
+# One image, three services. Secrets come from .env (never baked into the image).
+# Ports are bound to 127.0.0.1: put a reverse proxy with HTTPS in front before exposing anything.
+x-bot: &bot
+  build: .
+  env_file: .env
+  restart: unless-stopped
+  volumes:
+    - ./knowledge_pack:/app/knowledge_pack   # edit the CSV/Markdown files here, then press Reload in the admin app
+    - helpbot-data:/app/data                 # cases, answer audit log, data snapshots (keep and back up this volume)
+
+services:
+  api:                                       # for embedding in the portal
+    <<: *bot
+    ports: ["127.0.0.1:8000:8000"]
+  chat:                                      # demo/pilot client chat
+    <<: *bot
+    command: ["streamlit", "run", "app.py", "--server.address", "0.0.0.0", "--server.port", "8501", "--server.headless", "true", "--browser.gatherUsageStats", "false"]
+    ports: ["127.0.0.1:8501:8501"]
+    healthcheck: {disable: true}
+  admin:                                     # staff only: case queue, data health, answer audit
+    <<: *bot
+    command: ["streamlit", "run", "admin.py", "--server.address", "0.0.0.0", "--server.port", "8502", "--server.headless", "true", "--browser.gatherUsageStats", "false"]
+    ports: ["127.0.0.1:8502:8502"]
+    healthcheck: {disable: true}
+
+volumes:
+  helpbot-data:

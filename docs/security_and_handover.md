@@ -1,0 +1,5 @@
+# Security notes and go-live checklist
+
+Built in: signed portal token (HMAC, expiry), tenant-scoped lookups and case reads (404 for foreign cases), masking before model calls and in logs, no write tools for the model, refusal of money-action requests in code, output validators (no promises, no credential requests), message/rate/session limits, audit events on every case view and change, admin password and admin API token.
+
+Before go-live (owner decisions): approved AI model/provider and data-residency sign-off; separate API key/project; real teams, emails, webhooks, hotline, cut-off times; Risk/Compliance-approved serious-concern rules and SLA/complaint classes; retention policy for cases and transcripts; real portal token format (replace `helpbot/auth.py` if the portal signs differently); native-speaker Urdu review; replace demo `batch_status.csv` with the real read-only lookup; real-complaint evaluation set; load and penetration testing; HTTPS and Docker deployment on company infrastructure; rotate PORTAL_SIGNING_SECRET and admin credentials; store secrets in a vault, never in the repo.

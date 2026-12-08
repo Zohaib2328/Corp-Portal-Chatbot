@@ -1,0 +1,29 @@
+bot_name: Corporate Portal Helpbot
+languages: [en, ur]
+default_language: en
+hotline: "0800-00000 (24/7, demo number)"
+payroll_cutoff_local: "15:00"
+timezone: Asia/Karachi
+disclaimer_en: "I can explain and guide, and raise a case for our team. I cannot approve, retry, reverse or recall a payment."
+disclaimer_ur: "میں رہنمائی کر سکتا ہوں اور ٹیم کے لیے کیس بنا سکتا ہوں۔ میں کسی ادائیگی کو منظور، دوبارہ، واپس یا ریکال نہیں کر سکتا۔"
+model:
+  provider: gemini        # gemini | none (offline rules only)
+  name: gemini-3.5-flash-lite
+  timeout_seconds: 8      # a slow model must not freeze the chat: after this the rules answer instead
+  max_retries: 0
+limits:
+  max_message_chars: 2000
+  max_messages_per_session: 60
+  messages_per_minute: 12
+  idle_session_minutes: 20
+handoff:
+  auto_offer_after_failed_turns: 2
+stakes:
+  large_batch_rows: 500
+  cutoff_warning_minutes: 90
+priority_sla_multiplier: {P1: 0.1, P2: 0.5, P3: 1.0, P4: 2.0}
+notifications:
+  mode: dry_run          # dry_run | live
+min_grounding_floor: 0.4   # no category may answer below this share of the question grounded in the pack
+escalation: on_request   # on_request: a case is created only when the client asks (says yes / talk to a person). auto: serious concerns open a case immediately
+disclaimer_rur: "Main rehnumai kar sakta hoon aur team ke liye case bana sakta hoon. Main kisi payment ko approve, retry, reverse ya recall nahi kar sakta."

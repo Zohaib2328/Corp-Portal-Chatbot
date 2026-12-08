@@ -1,0 +1,5 @@
+item,value,effective_from,applies_to
+Per-transaction limit (demo),PKR 500000,2026-01-01,all clients
+Daily batch limit (demo),PKR 20000000,2026-01-01,standard tier
+Payroll processing cut-off (demo),15:00 local time,2026-01-01,all clients
+Bulk disbursement fee (demo),PKR 15 per successful payment,2026-01-01,standard tier

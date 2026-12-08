@@ -1,0 +1,222 @@
+"""Conversation engine. Code decides routing, severity, priority, case creation and every statement about money; the optional model only proposes."""
+from __future__ import annotations
+
+import re
+import time
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from . import i18n, privacy
+from .cases import CaseStore
+from .composer import render_answer, verify, violations
+from .datapack.loader import DataPack
+from .i18n import chips, t
+from .llm import propose
+from .lookup import PortalLookup, SimulatedLookup
+from .notify import send
+from .retrieval import CODE, Index, stem, words
+from .router import Route, route
+from .rules import category_scores, severity_hits
+
+I = re.I
+HUMAN = re.compile(r"\b(kisi shakhs se baat|insan se baat|human|real person|agent|representative|(?:talk|speak) to (?:a |some)?(?:person|someone)|(?:raise|log|open|create|email|send me)(?: me)? (?:a |the )?(?:ticket|case|complaint))\b|کسی فرد|انسان سے|ایجنٹ سے", I)
+NOT_HELPED = re.compile(r"\b(no|hal nahi hua|masla hal nahi|abhi bhi nahi|didn'?t (?:help|work|solve)|not (?:helpful|working|solved)|still (?:failing|stuck|not)|doesn'?t work)\b|حل نہیں|نہیں ہوا|اب بھی", I)
+YES = re.compile(r"^\s*(yes|y|ok|okay|sure|please do|confirm|raise it|haan|han|ji|jee|theek hai)\b|^\s*(جی|ہاں|ٹھیک)", I)
+SOLVED = re.compile(r"\b(hal ho gaya|shukriya|solved|fixed|worked|thank(?:s| you)|resolved)\b|شکریہ|حل ہو گیا", I)
+GREET = re.compile(r"^\s*(hi|assalam o alaikum|hello|hey|salam|salaam|assalam\w*|aoa|good (morning|afternoon|evening))\W*$|^\s*(السلام علیکم|سلام)\W*$", I)
+NONE = re.compile(r"^\s*(none of these|inmein se koi nahi|ان میں سے کوئی نہیں)\s*$", I)
+BATCH = re.compile(r"\bBATCH-\d{3,}\b", I)
+ROWS = re.compile(r"\b(\d{2,6})\s*(?:rows|employees|payments|beneficiaries|records)\b", I)
+VERBS = r"approve|release|reverse|refund|retry|re-?send|re-?submit|freeze|recall|cancel|unblock"
+ACTION = re.compile(rf"\b({VERBS})\b[^.?!]{{0,50}}\b(payments?|batch(?:es)?|beneficiar\w*|accounts?|money|funds?|transactions?|salar\w*)\b", I)
+ORDER = re.compile(rf"^\s*(please\s+)?({VERBS})\b|\b(please|you|for me|right now|immediately|automatically|just)\b", I)   # an instruction to the bot, not a description
+QUESTION = re.compile(r"^\s*(how|what|where|why|when|which|who|can i|is it|are there|do i|does)\b", I)
+ACTION_UR = re.compile(r"(ریورس|ریفنڈ|واپس|منظور|روک|فریز)\s*(کر|کریں|دیں)")
+MONEY_ACTION = re.compile(r"reverse|refund|recall|freeze|cancel|ریورس|ریفنڈ|واپس|فریز", I)
+PAYMENT_WORDS = re.compile(r"tankhwah|raqam|masla|website|cnic|employee|staff|approv|report|download|logged|session|user|file|payment|batch|salary|salaries|wallet|beneficiar|disburs|upload|fee|statement|"
+                           r"portal|token|login|limit|funding|reversal|refund|fraud|ادائیگی|بیچ|تنخواہ|والٹ|پورٹل|لاگ ان|فیس|ٹوکن|منظوری|رقم", I)
+GENERIC = {stem(w) for w in "payment batch salary portal money employee account file staff".split()}
+FAST_CASES = {"fast_path", "case"}
+
+
+@dataclass
+class Session:
+    client_id: str
+    user_id: str = "user"
+    client_tier: str = "standard"
+    email: str = ""           # from the signed portal token; the client gets a copy of every ticket
+    language: str = "en"
+    messages: list[dict] = field(default_factory=list)
+    tried: list[str] = field(default_factory=list)
+    failed_turns: int = 0
+    pending_route: Route | None = None
+    batch_id: str = ""
+    category: str = ""
+    asked_which: bool = False
+    rows: int | None = None
+    case_refs: list[str] = field(default_factory=list)
+    stamps: list[float] = field(default_factory=list)
+    last_active: float = field(default_factory=time.time)
+
+    def said(self) -> str:
+        return " ".join(m["text"] for m in self.messages if m["role"] == "user")
+
+
+@dataclass
+class Reply:
+    text: str
+    chips: list[str] = field(default_factory=list)
+    case_ref: str = ""
+    route: Route | None = None
+    sources: list[str] = field(default_factory=list)
+    masked: list[str] = field(default_factory=list)
+    evidence: list[dict] = field(default_factory=list)   # the exact pack records the answer quotes
+    quoted: str = ""                                     # the part of the text that is quoted from them
+    kind: str = "answer"        # answer | clarify | urgent | fast_path | case | handoff_offer | decline | blocked
+
+
+def top(scores: dict[str, int]) -> str:
+    return max(scores, key=scores.get) if scores else "general_question"
+
+
+class Helpbot:
+    def __init__(self, pack: DataPack, store: CaseStore, model=None, lookup: PortalLookup | None = None):
+        self.store, self.model, self._lookup = store, model, lookup
+        self.set_pack(pack)
+
+    def set_pack(self, pack: DataPack) -> None:
+        self.pack, self.index = pack, Index(pack)
+        self.lookup = self._lookup or SimulatedLookup(pack)
+
+    def greeting(self, lang: str = "en") -> Reply:
+        return Reply(f"{t('greeting', lang)}\n\n{self.pack.config.get(f'disclaimer_{lang}') or self.pack.config.get('disclaimer_en', '')}", chips("chips_start", lang))
+
+    # ---------- cases ----------
+    def _case(self, s: Session, rt: Route, prefix: str = "", kind: str = "case") -> Reply:
+        lang = s.language
+        user_lines = " | ".join(m["text"] for m in s.messages if m["role"] == "user")
+        summary = "\n".join(x for x in (f"Category: {rt.category}; severity {rt.severity}; priority {rt.priority}.", f"Client said (masked): {user_lines[-1500:]}",
+                                        f"Batch: {s.batch_id}." if s.batch_id else "", f"Rows mentioned: {s.rows}." if s.rows else "",
+                                        "Already shown: " + "; ".join(s.tried) if s.tried else "") if x)
+        ref = self.store.create(client_id=s.client_id, user_id=s.user_id, route=rt, language=lang, summary=summary, transcript=s.messages, tried=s.tried, batch_id=s.batch_id)
+        ok, info = send(self.pack, self.store.get(ref, actor="system"), s.email)
+        self.store.mark_notified(ref, ok, info)
+        s.case_refs.append(ref)
+        s.pending_route = None
+        hrs = rt.sla_hours
+        unit = {"en": ("min", "h"), "ur": ("منٹ", "گھنٹے"), "rur": ("minute", "ghantay")}[lang]
+        sla = f"{int(hrs * 60)} {unit[0]}" if hrs < 1 else f"{hrs:g} {unit[1]}"
+        text = (prefix + "\n\n" if prefix else "") + t("case_created", lang, ref=ref, team=self.pack.team_name(rt.team), sla=sla)
+        if ok and s.email:
+            text += "\n\n" + t("copy_sent", lang)
+        return Reply(text + ("" if ok else "\n\n" + t("retrying", lang)), [], ref, rt, kind=kind)
+
+    def _offer(self, s: Session, rt: Route, text: str, kind: str = "clarify") -> Reply:
+        s.pending_route = rt
+        return Reply(text, chips("chips_yes_no", s.language), route=rt, kind=kind)
+
+    def _route(self, s: Session, text: str, cat: str, now, severity: str | None = None) -> Route:
+        return route(self.pack, text, cat, severity, rows=s.rows, client_tier=s.client_tier, now=now)
+
+    # ---------- entry ----------
+    def handle(self, s: Session, raw: str, now: datetime | None = None) -> Reply:
+        s.last_active, lim, clock = time.time(), self.pack.config.get("limits", {}), time.time()
+        s.stamps = [x for x in s.stamps if clock - x < 60]
+        problem = ("too_long" if len(raw) > lim.get("max_message_chars", 2000) else
+                   "limit_reached" if sum(m["role"] == "user" for m in s.messages) >= lim.get("max_messages_per_session", 60) else
+                   "too_fast" if len(s.stamps) >= lim.get("messages_per_minute", 12) else "")
+        if problem:
+            return Reply(t(problem, s.language), ["Talk to a person"] * (problem == "limit_reached"), kind="blocked")
+        s.stamps.append(clock)
+        text, kinds = privacy.mask(raw)
+        s.language = i18n.detect_language(text, s.language)
+        s.messages.append({"role": "user", "text": text})
+        reply = self._respond(s, text, now)
+        if "SECRET" in kinds:
+            reply.text = f"{t('pin_warning', s.language)}\n\n{reply.text}"
+        reply.masked = kinds
+        s.messages.append({"role": "assistant", "text": reply.text})
+        return reply
+
+    def _respond(self, s: Session, text: str, now: datetime | None) -> Reply:
+        lang, cfg = s.language, self.pack.config
+        if m := BATCH.search(text):
+            s.batch_id = m.group(0).upper()
+        if m := ROWS.search(text):
+            s.rows = int(m.group(1))
+        scores = category_scores(self.pack, text)
+        if s.pending_route and YES.match(text):                      # agreed to the case we offered
+            return self._case(s, s.pending_route)
+        if HUMAN.search(text):                                       # a person is honoured at once
+            return self._case(s, self._route(s, s.said(), s.category or top(category_scores(self.pack, s.said())), now))
+        hits = severity_hits(self.pack, text)
+        if ((ACTION.search(text) and ORDER.search(text) and not QUESTION.match(text)) or ACTION_UR.search(text)) and not hits:   # money actions are refused in code
+            cat = "reversal_dispute" if MONEY_ACTION.search(text) else top(scores) if scores else s.category or "general_question"
+            return self._offer(s, self._route(s, text, cat, now), t("refuse_action", lang), "decline")
+        # serious-concern fast path: rules decide, the model may only raise severity
+        cat = top(scores)
+        proposal = propose(self.model, text, list(self.pack.routing)) if self.model else None
+        if proposal:
+            cat = cat if scores else proposal["category"]
+            s.rows = s.rows or proposal["rows"]
+            s.batch_id = s.batch_id or (proposal["batch_id"] or "").upper()
+        rt = self._route(s, s.said() if hits else text, cat, now, proposal and proposal["severity"])
+        if rt.fast_path or (hits and rt.notify_immediately):
+            if cfg.get("escalation", "on_request") != "auto":        # default: a person is involved only when the client asks
+                s.pending_route = rt
+                return Reply(t("urgent", lang, sev=rt.severity, hotline=cfg.get("hotline", ""), team=self.pack.team_name(rt.team)), chips("chips_urgent", lang), route=rt, kind="urgent")
+            key = rt.wording_key or ("fraud" if rt.fast_path else "")
+            wording = t(key, lang, team=self.pack.team_name(rt.team), hotline=cfg.get("hotline", "")) if key else ""
+            return self._case(s, rt, wording, "fast_path" if rt.fast_path else "case")
+        # the last answer did not help
+        if NOT_HELPED.search(text) and len(text.split()) <= 5 and (s.tried or not words(NOT_HELPED.sub(" ", text))):   # a bare "didn't work", not a new problem description
+            s.failed_turns += bool(s.tried)
+            c = s.category or "general_question"
+            if s.tried and s.failed_turns >= max(min(self.pack.routing[c]["auto_handoff_after"], cfg["handoff"]["auto_offer_after_failed_turns"]), 1):
+                return self._offer(s, self._route(s, s.said(), c, now), t("handoff_offer", lang), "handoff_offer")
+            return Reply(t("sorry", lang), chips("chips_feedback", lang)[2:], kind="clarify")
+        if SOLVED.search(text) and not scores:
+            return Reply(t("glad", lang), chips("chips_start", lang))
+        if GREET.match(text):
+            return self.greeting(lang)
+        if words(text) <= GENERIC and not {c for c in scores if c != "general_question"} and not BATCH.search(text) and not CODE.search(text):   # too vague: ask, don't guess
+            return Reply(t("vague", lang), chips("chips_start", lang), kind="clarify")
+        if NONE.match(text) and s.pending_route:
+            s.asked_which = False
+            return self._offer(s, s.pending_route, t("none_hand", lang), "handoff_offer")
+        found = self.index.search(text, lang, 3)
+        if not scores and not PAYMENT_WORDS.search(text) and not (found and found[0]["grounding"] >= 0.5):
+            return Reply(t("out_of_scope", lang), chips("chips_start", lang), kind="decline")
+        # answer from the pack
+        live, b = "", None
+        if s.batch_id:
+            b = self.lookup.batch(s.client_id, s.batch_id)
+            live = t("live", lang, b=s.batch_id, status=b["status"], failed=b["failed_count"], at=b["updated_at"]) if b else t("live_missing", lang, b=s.batch_id)
+        lead = live + "\n\n" if live else ""
+        g = found[0]["grounding"] if found else 0.0
+        need = max(self.pack.routing[rt.category]["min_grounding"], float(cfg.get("min_grounding_floor", 0.4)))
+        if g < need:
+            if b:
+                return Reply(lead + t("ask_detail", lang), chips("chips_start", lang), kind="clarify", route=rt)
+            self.store.add_gap(text, lang, rt.category)
+            return self._offer(s, rt, lead + t("no_answer", lang))
+        close = [h for h in found if h["grounding"] >= max(need, g - (0.05 if g >= 0.95 else 0.1))]
+        def label(h):
+            title = (h.get("rur", {}).get("title") if lang == "rur" else "") or h["title"]
+            return title.split(" ", 1)[1] if h["kind"] == "error" else title
+        names = list(dict.fromkeys(label(h) for h in close))[:3]
+        if len(names) >= 2 and not found[0]["exact"] and not (found[0]["kind"] == "error" and g >= 1.0 and CODE.search(text)) and not s.asked_which:
+            s.asked_which, s.pending_route = True, rt
+            return Reply(lead + t("which", lang), names + [t("none_of_these", lang)], kind="clarify", route=rt)
+        s.asked_which = False
+        body, used = render_answer(found, lang)
+        if problems := violations(body) + verify(body, used):     # never show an answer that does not match its cited records
+            self.store.add_gap(text, lang, f"validator:{';'.join(problems)}")
+            return self._offer(s, rt, t("no_answer", lang))
+        s.tried.append(f"{found[0]['id']} {found[0]['title']}")
+        s.category, s.pending_route = rt.category, rt
+        ask = "\n\n" + t("ask_batch", lang) if rt.category in {"failed_disbursement", "pending_batch"} and not s.batch_id else ""
+        ev = [{"id": u["id"], "source": u["src"], "text": u["text"], **({"roman": u["rur"]} if lang == "rur" and u.get("rur", {}).get("steps") else {})} for u in used]
+        reply = Reply(f"{lead}{body}{ask}\n\n{cfg.get(f'disclaimer_{lang}') or cfg.get('disclaimer_en', '')}", chips("chips_feedback", lang), sources=[u["id"] for u in used], route=rt, evidence=ev, quoted=body)
+        self.store.log_answer(s.client_id, text, reply.text, ev, self.pack.fingerprint)
+        return reply

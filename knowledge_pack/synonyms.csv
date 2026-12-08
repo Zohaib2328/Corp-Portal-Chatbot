@@ -1,0 +1,26 @@
+canonical,variants
+salary,wages|pay|payroll|stipend|tankhwah
+payment,transfer|disbursement|remittance|amount sent|money sent
+failed,declined|bounced|did not go|didnt go|not going|not working|errored|rejected
+received,got|reached|credited|arrived
+stuck,hanging|frozen|not moving|not progressing|no progress|waiting forever
+approve,sign off|authorise|authorize|okay|confirm
+balance,funds|money in account|credit
+locked,blocked|disabled|suspended|cannot enter
+employee,staff|worker|beneficiary|person|member
+upload,import|attach|submit file|send file
+statement,report|ledger|history|record
+slow,lagging|taking long|very late
+login,log in|sign in|logging in|signin
+stuck,sitting there|nothing happens|nothing is happening|not changing
+portal,website|web site|site|system|platform|web portal
+session,logged out|log out|signed out|kicked out|logged off
+salary,tankhwah|tankhah|tankha|tankhwa|talab
+payment,raqam|adaigi|adayegi|paise|paisay
+failed not received,nahi mili|nahin mili|nhi mili|nahi aayi|nahin aayi|nahi pohanchi|nahi pahunchi|nahi pohonchi|fail ho gayi|fail ho gaya|nahi gayi
+stuck,phans gaya|phans gayi|atka hua|atak gaya|ruk gaya|ruki hui
+approve,manzoori|manzur|manzoor
+locked,lock ho gaya|lock ho gayi
+balance insufficient,balance kam|paise kam|funds kam|funding kam
+portal down,portal band|site band|portal nahi khul raha|site nahi khul rahi
+upload,upload nahi

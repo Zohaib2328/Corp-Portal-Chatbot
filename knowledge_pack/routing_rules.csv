@@ -1,0 +1,17 @@
+category,keywords_en,keywords_ur,default_team,default_severity,sla_hours,complaint_class,min_grounding,auto_handoff_after,keywords_roman
+failed_disbursement,failed payment|payment failed|disbursement failed|batch failed|failed for|rows failed|rejected|not credited|not paid|salary not received|employee did not receive,ادائیگی ناکام|تنخواہ نہیں ملی|رقم جمع نہیں ہوئی,OPS,medium,8,minor,0.5,2,tankhwah nahi|salary nahi|payment nahi|payment fail|raqam nahi|paise nahi|payment fail ho gayi
+pending_batch,pending|stuck|processing|not processed|still processing|awaiting approval,زیر التواء|پھنس گیا|پروسیس نہیں,OPS,medium,8,minor,0.5,2,batch phans gaya|processing mein|atka hua|abhi tak processing|batch ruk gaya
+file_upload_error,upload|file error|validation error|invalid format|template|csv|xlsx|duplicate reference,اپ لوڈ|فائل غلطی|فارمیٹ,SUPPORT,low,24,minor,0.3,2,file upload nahi|file reject|format ghalat|template error
+beneficiary_issue,beneficiary|wallet|account number|name mismatch|inactive wallet|wrong account,مستفید|والٹ|اکاؤنٹ نمبر,OPS,medium,8,minor,0.5,2,wallet inactive|naam match nahi|account number ghalat|beneficiary masla
+insufficient_funds,insufficient|funding|balance|top up|not enough funds,ناکافی رقم|بیلنس,FINANCE,medium,8,minor,0.5,2,balance kam|paise kam|funding kam|balance nahi
+approval_limits,approval|approver|maker|checker|limit exceeded|daily limit,منظوری|حد,SUPPORT,low,24,minor,0.3,2,manzoori nahi|approve nahi|checker approve|limit khatam|limit cross
+fees_statements,fee|charges|statement|invoice|tax|reconciliation|report,فیس|چارجز|سٹیٹمنٹ|رپورٹ,FINANCE,low,48,minor,0.3,2,fee kitni|statement chahiye|report chahiye
+user_access,login|locked|password reset|reset password|token|user access|add user|add a user|new user|user role|checker role|maker role|role,لاگ ان|لاک|صارف,SUPPORT,medium,8,minor,0.3,2,login nahi|password bhool|account lock|token kaam nahi|user add
+reversal_dispute,reversal|refund|recall|dispute|chargeback,واپسی|ریفنڈ|تنازعہ,OPS,high,24,major,0.7,1,payment wapis|refund chahiye
+wrong_beneficiary_payment,wrong person|sent to wrong|wrong beneficiary|mistaken payment|paid twice|duplicate payment,غلط شخص|غلط اکاؤنٹ|دوبارہ ادائیگی,OPS,critical,2,major,0.7,1,ghalat banda|ghalat shakhs|ghalat account|do bar payment|dobara payment chali gayi
+fraud_unauthorised,fraud|unauthorised|unauthorized|hacked|did not initiate|suspicious|phishing,دھوکہ|غیر مجاز|ہیک|مشکوک,FRAUD,critical,1,major,0.9,0,dhoka|dhokha|ghair mujaz|maine nahi kiya|hack ho gaya|mushkook
+compromised_access,compromised|account taken over|someone else logged in|stolen token|lost token|shared password,اکاؤنٹ ہیک|چوری شدہ ٹوکن|پاس ورڈ شیئر,SECURITY,critical,1,major,0.9,0,token chori|token kho gaya|token gum|password share|account compromise
+compliance_aml,aml|sanction|kyc|regulator|audit request|source of funds|suspicious transaction,منی لانڈرنگ|ریگولیٹر|کے وائی سی,COMPLIANCE,high,24,major,0.7,1,audit ki darkhwast
+data_breach,data leak|data breach|exposed employee data|leaked,ڈیٹا لیک|ڈیٹا چوری,SECURITY,critical,1,major,0.9,0,data chori|data leak ho gaya
+platform_outage,portal down|cannot access portal|system down|outage|error 500|not loading,پورٹل بند|سسٹم ڈاؤن|لوڈ نہیں,PLATFORM,high,2,minor,0.5,1,portal band|site nahi khul|portal nahi khul raha
+general_question,how do i|how to|where can i|guide|help,کیسے|رہنمائی,SUPPORT,low,24,minor,0.2,2,kaise karun|kahan se|madad chahiye|rehnumai
