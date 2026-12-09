@@ -13,6 +13,15 @@ try:        # Streamlit Cloud keeps secrets in st.secrets: expose them as enviro
 except Exception:  # noqa: BLE001 - no secrets file locally
     pass
 
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+_stamp = str(max(f.stat().st_mtime_ns for f in Path(__file__).parent.glob("helpbot/*.py")))
+if os.environ.get("HB_STAMP") != _stamp:                 # new code on disk: drop the old modules so a redeploy never serves stale behaviour
+    for _m in [m for m in sys.modules if m == "helpbot" or m.startswith("helpbot.")]:
+        del sys.modules[_m]
+    os.environ["HB_STAMP"] = _stamp
+
 from helpbot.conversation import Session  # noqa: E402
 from helpbot.i18n import detect_language  # noqa: E402
 from helpbot.runtime import build, reload_if_changed  # noqa: E402
@@ -59,7 +68,7 @@ html{scroll-behavior:smooth}
 </style>""", unsafe_allow_html=True)
 
 # ---------- session ----------
-if "sess" not in ss:
+if "sess" not in ss or not isinstance(ss.sess, Session):          # a chat from before an update is started fresh
     ss.sess, ss.log, ss.client, ss.email = Session("CLIENT-A", user_id="demo-user"), [], "CLIENT-A", ""
 sess = ss.sess
 lang = sess.language          # follows whatever language the client last wrote in
