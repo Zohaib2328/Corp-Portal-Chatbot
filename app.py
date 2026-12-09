@@ -20,7 +20,6 @@ from helpbot.runtime import build, reload_if_changed  # noqa: E402
 st.set_page_config(page_title="Corporate Portal Helpbot", page_icon="💬", layout="centered", initial_sidebar_state="collapsed")
 
 TEXT = {"en": ("Tell me what's going on...", "Thinking..."), "rur": ("Batayein kya masla hai...", "Dekh raha hoon..."), "ur": ("بتائیں کیا مسئلہ ہے...", "دیکھ رہا ہوں...")}
-LANGS = {"Auto": None, "English": "en", "اردو": "ur", "Roman Urdu": "rur"}
 
 
 @st.cache_resource
@@ -33,56 +32,46 @@ reload_if_changed(mgr, bot)
 cfg, ss = mgr.pack.config, st.session_state
 
 st.markdown("""<style>
-.block-container{max-width:780px;padding-top:1.2rem;padding-bottom:6rem}
+.block-container{max-width:760px;padding-top:.8rem;padding-bottom:6rem}
 header[data-testid="stHeader"]{background:transparent}
-.hero{background:linear-gradient(135deg,#0B3D91 0%,#0F62FE 100%);color:#fff;border-radius:18px;padding:1.1rem 1.3rem;margin-bottom:.8rem;box-shadow:0 6px 18px rgba(15,98,254,.18)}
-.hero h1{font-size:1.45rem;margin:0;color:#fff;font-weight:700}.hero p{margin:.25rem 0 0;opacity:.92;font-size:.95rem}
-.demo{display:inline-block;background:rgba(255,255,255,.18);border-radius:999px;padding:1px 10px;font-size:.72rem;margin-left:.5rem;vertical-align:middle}
-[data-testid="stChatMessage"]{border-radius:16px;padding:.7rem .9rem;margin-bottom:.4rem}
-[data-testid="stChatMessageAvatarUser"]{background:#0F62FE}
-.stButton>button{border-radius:12px;padding:.55rem .8rem;border:1px solid #cfd8e6;font-weight:500;text-align:left}
-.stButton>button:hover{border-color:#0F62FE;color:#0F62FE}
-.stButton>button[kind="primary"]{background:#0F62FE;color:#fff;border:none;font-weight:600}
-.case{border-radius:14px;padding:.75rem 1rem;margin:.1rem 0 .6rem;border:1px solid #cfe0ff;background:#EEF4FF;border-left:6px solid #0F62FE}
+#MainMenu,footer,[data-testid="stToolbar"]{visibility:hidden}
+.top{display:flex;align-items:center;gap:.6rem;padding:.2rem 0 .7rem;border-bottom:1px solid #e8edf3;margin-bottom:.9rem}
+.logo{width:34px;height:34px;border-radius:10px;background:#0F62FE;color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.05rem}
+.top b{font-size:1.05rem;color:#14213d}.top small{display:block;color:#6b7785;font-size:.78rem;margin-top:-2px}
+[data-testid="stChatMessage"]{border-radius:16px;padding:.65rem .9rem;margin-bottom:.35rem;background:transparent;unicode-bidi:plaintext;text-align:start}
+[data-testid="stChatMessage"] p{unicode-bidi:plaintext;text-align:start}
+[data-testid="stChatInput"] textarea{unicode-bidi:plaintext;text-align:start}
+.case{border-radius:14px;padding:.7rem 1rem;margin:.1rem 0 .6rem;border:1px solid #cfe0ff;background:#EEF4FF;border-left:5px solid #0F62FE}
 .case.urgent{border-color:#ffd0d0;background:#FFF1F1;border-left-color:#D92D20}
-.case b{font-size:1.02rem}.case small{color:#52606d}
-.foot{color:#6b7785;font-size:.78rem;text-align:center;margin-top:.6rem}
-html{scroll-behavior:smooth}
+.case small{color:#52606d}
+.foot{color:#8a95a3;font-size:.74rem;text-align:center;margin-top:.8rem}
+.stButton>button{border-radius:12px;text-align:left}
 .stButton>button p,[data-testid="stPopover"] button p{white-space:normal;line-height:1.25;margin:0}
+html{scroll-behavior:smooth}
 [data-testid="stChatMessage"],.case{animation:fade .25s ease-out}
 @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-@media (max-width:640px){.hero{padding:.9rem 1rem}.hero h1{font-size:1.15rem}.hero p{font-size:.85rem}.block-container{padding-left:.7rem;padding-right:.7rem}
-[data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:.4rem!important}[data-testid="stColumn"]{min-width:0!important;flex:1 1 0!important}
-.stButton>button{padding:.45rem .5rem;font-size:.88rem}}
+@media (max-width:640px){.block-container{padding-left:.7rem;padding-right:.7rem}[data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:.4rem!important}[data-testid="stColumn"]:last-child{flex:0 0 52px!important;min-width:52px!important}[data-testid="stColumn"]:first-child{flex:1 1 0!important;min-width:0!important}}
 </style>""", unsafe_allow_html=True)
 
 # ---------- session ----------
 if "sess" not in ss:
-    ss.sess, ss.log, ss.client, ss.email, ss.lang = Session("CLIENT-A", user_id="demo-user"), [], "CLIENT-A", "", "Auto"
+    ss.sess, ss.log, ss.client, ss.email = Session("CLIENT-A", user_id="demo-user"), [], "CLIENT-A", ""
 sess = ss.sess
-lang = sess.language
-if ss.lang != "Auto" and LANGS[ss.lang] != lang:
-    lang = sess.language = LANGS[ss.lang]
-rtl = lang == "ur"
-st.markdown(f"<style>{'[data-testid=stChatMessage],[data-testid=stChatInput]{direction:rtl;text-align:right}' if rtl else ''}</style>", unsafe_allow_html=True)
+lang = sess.language          # follows whatever language the client last wrote in
 
-# ---------- header + controls ----------
-st.markdown(f'<div class="hero"><h1>💬 {cfg["bot_name"]}<span class="demo">DEMO · fictional data</span></h1>'
-            '<p>Fast help with payments, batches, files and access. Describe the problem in your own words, no error code needed.</p></div>', unsafe_allow_html=True)
-ss.lang = st.segmented_control("Language", list(LANGS), default=ss.lang, label_visibility="collapsed") or ss.lang
-c2, c3, c4 = st.columns(3)
-with c2.popover("📋 Track", use_container_width=True):
-    ref = st.text_input("Case reference", placeholder="HB-2026-000001")
+# ---------- header: a name and one small menu, nothing else ----------
+h1, h2 = st.columns([6, 1], vertical_alignment="center")
+h1.markdown(f'<div class="top" style="border:0;margin:0;padding:0"><div class="logo">💬</div><div><b>{cfg["bot_name"]}</b><small>Payments, batches, files and access</small></div></div>', unsafe_allow_html=True)
+with h2.popover("⋯", use_container_width=True):
+    ref = st.text_input("Track a case", placeholder="HB-2026-000001")
     if ref:
         c = store.get(ref.strip(), client_id=sess.client_id, actor="client")
         if c:
             st.success(f"{c['ref']}: {c['status'].replace('_', ' ')} · {mgr.pack.team_name(c['team'])} · priority {c['priority']}")
         else:
             st.warning("No case with that reference on your account.")
-with c3.popover("✉️ Email", use_container_width=True):
-    ss.email = sess.email = st.text_input("Your email", value=ss.email, placeholder="you@company.example")
-    st.caption("Tickets you raise will also be sent to this address.")
-with c4.popover("⚙️ Demo", use_container_width=True):
+    ss.email = sess.email = st.text_input("Email for ticket copies", value=ss.email, placeholder="you@company.example")
+    st.caption("Demo settings")
     client = st.selectbox("Demo client", ["CLIENT-A", "CLIENT-B", "CLIENT-C", "CLIENT-D"], index=["CLIENT-A", "CLIENT-B", "CLIENT-C", "CLIENT-D"].index(ss.client))
     if client != ss.client:
         ss.client, ss.sess, ss.log = client, Session(client, user_id="demo-user"), []
@@ -90,6 +79,7 @@ with c4.popover("⚙️ Demo", use_container_width=True):
     if st.button("🗑️ New chat", use_container_width=True):
         ss.log, ss.sess = [], Session(ss.client, user_id="demo-user")
         st.rerun()
+st.markdown('<div class="top" style="margin-top:.5rem"></div>', unsafe_allow_html=True)
 
 
 # ---------- rendering ----------
@@ -144,7 +134,7 @@ for i, (role, msg) in enumerate(ss.log):
         else:
             render(msg, i, latest=i == len(ss.log) - 1)
 
-typed = st.chat_input(TEXT.get(lang, TEXT["en"])[0], max_chars=cfg.get("limits", {}).get("max_message_chars", 2000))
+typed = st.chat_input("Message in English, اردو or Roman Urdu...", max_chars=cfg.get("limits", {}).get("max_message_chars", 2000))
 text = typed or ss.pop("pending", None)
 
 if not ss.log and not text:                                    # a plain, friendly opening: the client just starts typing
@@ -161,4 +151,4 @@ if text:
         ss.log.append(("assistant", reply))
         render(reply, len(ss.log) - 1, live=True, latest=True)
 
-st.markdown(f'<div class="foot">{cfg.get(f"disclaimer_{lang}") or cfg.get("disclaimer_en", "")}<br>Demo with fictional data. Please do not enter real personal or payment details.</div>', unsafe_allow_html=True)
+st.markdown(f'<div class="foot">{cfg.get(f"disclaimer_{lang}") or cfg.get("disclaimer_en", "")} · Demo with fictional data, please enter no real details.</div>', unsafe_allow_html=True)
