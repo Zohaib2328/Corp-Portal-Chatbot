@@ -167,6 +167,21 @@ class Helpbot:
         s.messages.append({"role": "assistant", "text": reply.text})
         return reply
 
+    def handle_image(self, s: Session, data: bytes, note: str = "", now: datetime | None = None) -> Reply:
+        """A screenshot: read its text, mask it, show the client what was read, then treat it like a typed message."""
+        from . import vision
+        lang, limit = s.language, int(self.pack.config.get("limits", {}).get("max_images_per_session", 3))
+        if getattr(s, "images", 0) >= limit:
+            return Reply(t("image_limit", lang), kind="clarify")
+        s.images = getattr(s, "images", 0) + 1
+        got = vision.read_image(data)
+        if got.problem:
+            return Reply(t("image_" + got.problem, lang), kind="clarify")
+        shown, _ = privacy.mask(got.text)
+        reply = self.handle(s, (note + " " + shown).strip(), now)
+        reply.text = t("image_read", lang, text=shown[:300] + ("..." if len(shown) > 300 else "")) + "\n\n" + reply.text
+        return reply
+
     def _respond(self, s: Session, text: str, now: datetime | None) -> Reply:
         lang, cfg = s.language, self.pack.config
         if m := BATCH.search(text):

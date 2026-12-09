@@ -7,3 +7,6 @@ pandas
 langchain-google-genai
 pytest
 httpx
+pillow
+rapidocr-onnxruntime; sys_platform != "darwin"
+pyobjc-framework-Vision; sys_platform == "darwin"

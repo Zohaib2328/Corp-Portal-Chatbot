@@ -139,20 +139,32 @@ for i, (role, msg) in enumerate(ss.log):
         else:
             render(msg, i, latest=i == len(ss.log) - 1)
 
-typed = st.chat_input("Message in English, اردو or Roman Urdu...", max_chars=cfg.get("limits", {}).get("max_message_chars", 2000))
+typed = st.chat_input("Message in English, اردو or Roman Urdu, or attach a screenshot...", max_chars=cfg.get("limits", {}).get("max_message_chars", 2000),
+                      accept_file=True, file_type=["png", "jpg", "jpeg", "webp"])
+shot = None
+if typed and not isinstance(typed, str):                       # text plus an optional screenshot
+    shot = typed.files[0] if typed.files else None
+    typed = (typed.text or "").strip() or None
 text = typed or ss.pop("pending", None)
+if shot is not None and not text:
+    text = ""
 
-if not ss.log and not text:                                    # a plain, friendly opening: the client just starts typing
+if not ss.log and text is None and shot is None:                                    # a plain, friendly opening: the client just starts typing
     with st.chat_message("assistant", avatar="💬"):
         st.markdown(body_of(bot.greeting(lang)))
 
-if text:
-    ss.log.append(("user", text))
+if text is not None or shot is not None:
+    ss.log.append(("user", ((text or "") + ("\n\n📎 *screenshot attached*" if shot is not None else "")).strip()))
     with st.chat_message("user", avatar="🧑‍💼"):
-        st.markdown(text)
+        st.markdown(text or "")
+        if shot is not None:
+            st.image(shot, width=260)
     with st.chat_message("assistant", avatar="💬"):
-        with st.spinner(TEXT.get(detect_language(text, lang), TEXT["en"])[1]):
-            reply = bot.handle(sess, text)
+        with st.spinner(TEXT.get(detect_language(text or "", lang), TEXT["en"])[1]):
+            if shot is not None:
+                reply = bot.handle_image(sess, shot.getvalue(), text or "")
+            else:
+                reply = bot.handle(sess, text)
         ss.log.append(("assistant", reply))
         render(reply, len(ss.log) - 1, live=True, latest=True)
 

@@ -66,3 +66,6 @@ Roman Urdu is detected automatically (and stays sticky). Everything the bot says
 cross-client probes, money-action demands, OTP/CNIC leaks. It answers the bot's questions like a client would, and judges each conversation
 (no promises or credential requests, no echoed secrets, urgent cases only after consent and to the right team, no leaks, no loops, right topic).
 Failures are written to `eval/agent_report.md`. Try several seeds. `--llm` adds complaints written by Gemini (needs a valid key).
+
+## Screenshots
+The chat box accepts a PNG/JPG/WEBP. `helpbot/vision.py` re-encodes it (drops metadata), reads the text with OCR (RapidOCR on the server, Apple Vision on a Mac), masks identifiers, shows the client what was read, and sends the text through the normal pipeline, so answers are still quoted from the pack. Limits: 5 MB, 3 pictures per chat (`limits.max_images_per_session`). If no reader is installed or no text is found, the bot asks the client to type the error.

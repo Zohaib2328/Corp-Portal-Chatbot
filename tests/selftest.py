@@ -498,3 +498,17 @@ def test_live_email_path_sends_team_and_client_copy_once_and_flags_failures(bot,
     assert not ok and "smtp down" in info
     bot.store.mark_notified(r.case_ref, ok, info)
     assert bot.store.get(r.case_ref)["notified"] == 0 and "smtp down" in bot.store.get(r.case_ref)["notify_error"]
+
+
+def test_screenshots(bot):
+    import io
+
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (200, 100), "white").save(buf, "PNG")
+    s = Session("CLIENT-A")
+    assert "couldn't read" in bot.handle_image(s, buf.getvalue()).text           # blank picture: asks the client to type it
+    assert "doesn't look like" in bot.handle_image(s, b"not an image").text      # not a picture
+    assert "too large" in bot.handle_image(s, b"x" * 5_000_001).text
+    assert "limit of pictures" in bot.handle_image(s, buf.getvalue()).text       # 4th upload in one chat
+    assert not bot.store.list()                                                  # a picture never creates a case by itself
