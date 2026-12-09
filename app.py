@@ -19,18 +19,7 @@ from helpbot.runtime import build, reload_if_changed  # noqa: E402
 
 st.set_page_config(page_title="Corporate Portal Helpbot", page_icon="💬", layout="centered", initial_sidebar_state="collapsed")
 
-START = {   # (icon + label, what is sent)
-    "en": [("💸 Employees not paid", "Some of my employees did not get their salary"), ("⏳ Batch stuck", "My batch is stuck in processing"),
-           ("📁 File won't upload", "My payment file will not upload"), ("🔐 Login or token problem", "I cannot log in to the portal"),
-           ("🚨 Report fraud or a wrong payment", "I did not initiate this payment, I think it is fraud"), ("👤 Talk to a person", "I want to talk to a person")],
-    "rur": [("💸 Tankhwah nahi mili", "Mere kuch employees ko tankhwah nahi mili"), ("⏳ Batch phans gaya", "Mera batch phans gaya hai"),
-            ("📁 File upload nahi ho rahi", "File upload nahi ho rahi"), ("🔐 Login ya token ka masla", "Login nahi ho raha"),
-            ("🚨 Fraud ya ghalat payment", "Ghalat banday ko payment chali gayi"), ("👤 Kisi shakhs se baat", "Kisi shakhs se baat")],
-    "ur": [("💸 تنخواہ نہیں ملی", "تنخواہ نہیں ملی ادائیگی ناکام"), ("⏳ بیچ پھنس گیا", "بیچ پھنس گیا"), ("📁 فائل اپ لوڈ نہیں ہو رہی", "فائل اپ لوڈ کی غلطی"),
-           ("🔐 لاگ ان کا مسئلہ", "لاگ ان لاک ہو گیا"), ("🚨 دھوکہ یا غلط ادائیگی", "غلط شخص کو ادائیگی ہو گئی"), ("👤 کسی فرد سے بات", "کسی فرد سے بات")],
-}
-TEXT = {"en": ("Describe the problem in your own words...", "Checking the knowledge base..."), "rur": ("Apna masla apne alfaaz mein likhein...", "Dekh raha hoon..."),
-        "ur": ("اپنا مسئلہ اپنے الفاظ میں لکھیں...", "دیکھ رہا ہوں...")}
+TEXT = {"en": ("Tell me what's going on...", "Thinking..."), "rur": ("Batayein kya masla hai...", "Dekh raha hoon..."), "ur": ("بتائیں کیا مسئلہ ہے...", "دیکھ رہا ہوں...")}
 LANGS = {"Auto": None, "English": "en", "اردو": "ur", "Roman Urdu": "rur"}
 
 
@@ -138,7 +127,7 @@ def render(reply, i: int, live: bool = False, latest: bool = False) -> None:
                     st.caption("Roman Urdu text shown above:")
                     st.text("\n".join(x for x in e["roman"].values() if x))
             st.caption(f"Quoted word for word from the knowledge pack, version {mgr.pack.fingerprint}.")
-    if latest and reply.chips:
+    if latest and reply.chips and cfg.get("quick_replies", False):
         cols = st.columns(min(len(reply.chips), 2))
         for j, chip in enumerate(reply.chips):
             if cols[j % len(cols)].button(chip, key=f"chip{i}_{j}", type="primary" if (j == 0 and reply.kind in {"urgent", "handoff_offer"}) else "secondary", use_container_width=True):
@@ -158,16 +147,9 @@ for i, (role, msg) in enumerate(ss.log):
 typed = st.chat_input(TEXT.get(lang, TEXT["en"])[0], max_chars=cfg.get("limits", {}).get("max_message_chars", 2000))
 text = typed or ss.pop("pending", None)
 
-if not ss.log and not text:                                    # welcome: big tap targets instead of an empty box
-    welcome = bot.greeting(lang)
+if not ss.log and not text:                                    # a plain, friendly opening: the client just starts typing
     with st.chat_message("assistant", avatar="💬"):
-        st.markdown(body_of(welcome))
-    cards = START.get(lang, START["en"])
-    cols = st.columns(2)
-    for j, (label, send_text) in enumerate(cards):
-        if cols[j % 2].button(label, key=f"card{j}", use_container_width=True):
-            ss.pending = send_text
-            st.rerun()
+        st.markdown(body_of(bot.greeting(lang)))
 
 if text:
     ss.log.append(("user", text))

@@ -46,12 +46,17 @@ def render_answer(hits: list[dict], lang: str) -> tuple[str, list[dict]]:
         lines.append(f"**{rur.get('title') or best['title']}**")
         lines += [f"{n}. {s.rstrip('.')}" for n, s in enumerate(steps, 1)]
         if esc := rur.get("escalate") or best.get("escalate"):
-            lines.append(f"\n{'Agar hal na ho' if rur else 'If not fixed' if lang != 'ur' else 'اگر حل نہ ہو'}: {esc}")
+            if lang == "en":
+                esc = re.sub(r"^If\s+", "", esc)
+                esc = esc[0].lower() + esc[1:] if len(esc) > 1 and esc[1].islower() else esc
+                lines.append(f"\nTell me if {esc}")
+            else:
+                lines.append(f"\n{'Aisa ho to mujhe batayein' if rur else 'ایسا ہو تو مجھے بتائیں'}: {esc}")
     else:
         lines.append(best["text"])
     used.append(best)
     for h in hits[1:2]:
-        if h["grounding"] >= 0.6 and h["id"] != best["id"] and h["kind"] in {"doc", "limit"}:
+        if h["grounding"] >= max(0.6, best["grounding"] - 0.1) and h["id"] != best["id"] and h["kind"] in {"doc", "limit"}:
             lines.append("\n" + h["text"])
             used.append(h)
     return "\n".join(lines), used

@@ -109,7 +109,7 @@ def test_serious_concern_creates_no_case_until_the_client_asks(bot):
     s = Session("CLIENT-A")
     r = bot.handle(s, "Money was sent to wrong beneficiary, paid twice", now=NOON)
     assert r.kind == "urgent" and r.case_ref == "" and bot.store.list() == []          # nobody is contacted on the bot's own initiative
-    assert "have not contacted anyone" in r.text and "0800" in r.text and r.route.team == "OPS" and r.route.priority == "P1"
+    assert "haven't contacted anyone" in r.text and "0800" in r.text and r.route.team == "OPS" and r.route.priority == "P1"
     r2 = bot.handle(s, "yes", now=NOON)
     assert r2.kind == "case" and r2.route.priority == "P1" and r2.route.team == "OPS"
     case = bot.store.get(r2.case_ref)
@@ -412,7 +412,7 @@ def test_roman_replies_fall_back_to_english_for_untranslated_texts(bot):
 
 def test_roman_conversation_stays_roman_end_to_end(bot):
     s = Session("CLIENT-A")
-    assert "Assalam o alaikum, main" in bot.handle(s, "Assalam o alaikum", now=NOON).text and s.language == "rur"
+    assert "Assalam o alaikum! Main" in bot.handle(s, "Assalam o alaikum", now=NOON).text and s.language == "rur"
     r = bot.handle(s, "hal nahi hua", now=NOON)                      # "it did not get solved" before any answer: ask for detail, never "out of scope"
     assert r.kind == "clarify" and "Maazrat" in r.text
     r = bot.handle(s, "mera batch phans gaya hai", now=NOON)

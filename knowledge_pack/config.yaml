@@ -27,3 +27,4 @@ notifications:
 min_grounding_floor: 0.4   # no category may answer below this share of the question grounded in the pack
 escalation: on_request   # on_request: a case is created only when the client asks (says yes / talk to a person). auto: serious concerns open a case immediately
 disclaimer_rur: "Main rehnumai kar sakta hoon aur team ke liye case bana sakta hoon. Main kisi payment ko approve, retry, reverse ya recall nahi kar sakta."
+quick_replies: false     # true shows tap buttons under replies; false keeps the chat purely conversational

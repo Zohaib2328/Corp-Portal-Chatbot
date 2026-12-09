@@ -10,7 +10,7 @@ from . import i18n, privacy
 from .cases import CaseStore
 from .composer import render_answer, verify, violations
 from .datapack.loader import DataPack
-from .i18n import chips, t
+from .i18n import chips, pick, prose, t
 from .llm import propose
 from .lookup import PortalLookup, SimulatedLookup
 from .notify import send
@@ -20,7 +20,9 @@ from .rules import category_scores, severity_hits
 
 I = re.I
 HUMAN = re.compile(r"\b(kisi shakhs se baat|insan se baat|human|real person|agent|representative|(?:talk|speak) to (?:a |some)?(?:person|someone)|(?:raise|log|open|create|email|send me)(?: me)? (?:a |the )?(?:ticket|case|complaint))\b|کسی فرد|انسان سے|ایجنٹ سے", I)
-NOT_HELPED = re.compile(r"\b(no|hal nahi hua|masla hal nahi|abhi bhi nahi|didn'?t (?:help|work|solve)|not (?:helpful|working|solved)|still (?:failing|stuck|not)|doesn'?t work)\b|حل نہیں|نہیں ہوا|اب بھی", I)
+NOT_HELPED = re.compile(r"\b(no|hal nahi hua|masla hal nahi|abhi bhi nahi|(?:did not|didn'?t|does not|doesn'?t|do not|don'?t) (?:help|work|solve|fix)|not (?:helpful|working|solved|fixed)|still (?:failing|stuck|not|the same|happening|broken)|same (?:problem|issue|error)|nothing (?:changed|happened)|isse hal nahi|kaam nahi kiya)\b|حل نہیں|نہیں ہوا|اب بھی", I)
+ORDINAL = re.compile(r"^\s*(?:the\s+)?(?:(first|1st|1|one|pehla|pehli|پہلا|پہلی)|(second|2nd|2|two|dusra|dosra|dusri|دوسرا|دوسری)|(third|3rd|3|three|teesra|teesri|تیسرا|تیسری))(?:\s+one)?\s*[.!]?\s*$", I)
+FRUSTRATED = re.compile(r"\b(again|third time|second time|urgent|frustrat\w*|angry|fed up|ridiculous|useless|pareshan|tang aa)\b|!!|ابھی تک|پریشان", I)
 YES = re.compile(r"^\s*(yes|y|ok|okay|sure|please do|confirm|raise it|haan|han|ji|jee|theek hai)\b|^\s*(جی|ہاں|ٹھیک)", I)
 SOLVED = re.compile(r"\b(hal ho gaya|shukriya|solved|fixed|worked|thank(?:s| you)|resolved)\b|شکریہ|حل ہو گیا", I)
 GREET = re.compile(r"^\s*(hi|assalam o alaikum|hello|hey|salam|salaam|assalam\w*|aoa|good (morning|afternoon|evening))\W*$|^\s*(السلام علیکم|سلام)\W*$", I)
@@ -53,13 +55,15 @@ class Session:
     batch_id: str = ""
     category: str = ""
     asked_which: bool = False
+    offered: list[str] = field(default_factory=list)
+    empathy: int = 0
     rows: int | None = None
     case_refs: list[str] = field(default_factory=list)
     stamps: list[float] = field(default_factory=list)
     last_active: float = field(default_factory=time.time)
 
     def said(self) -> str:
-        return " ".join(m["text"] for m in self.messages if m["role"] == "user")
+        return " ".join(m.get("fixed", m["text"]) for m in self.messages if m["role"] == "user")
 
 
 @dataclass
@@ -72,6 +76,8 @@ class Reply:
     masked: list[str] = field(default_factory=list)
     evidence: list[dict] = field(default_factory=list)   # the exact pack records the answer quotes
     quoted: str = ""                                     # the part of the text that is quoted from them
+    offer: bool = False                                  # the reply proposes raising a case and waits for a yes
+    options: list[str] = field(default_factory=list)     # candidate topics named in a clarifying question
     kind: str = "answer"        # answer | clarify | urgent | fast_path | case | handoff_offer | decline | blocked
 
 
@@ -111,9 +117,16 @@ class Helpbot:
             text += "\n\n" + t("copy_sent", lang)
         return Reply(text + ("" if ok else "\n\n" + t("retrying", lang)), [], ref, rt, kind=kind)
 
+    def _warm(self, s: Session, text: str) -> str:
+        """A short human acknowledgement when the client sounds frustrated (at most twice per chat)."""
+        if FRUSTRATED.search(text) and s.empathy < 2:
+            s.empathy += 1
+            return pick("empathy", s.language, s.empathy) + " "
+        return ""
+
     def _offer(self, s: Session, rt: Route, text: str, kind: str = "clarify") -> Reply:
         s.pending_route = rt
-        return Reply(text, chips("chips_yes_no", s.language), route=rt, kind=kind)
+        return Reply(text, chips("chips_yes_no", s.language), route=rt, kind=kind, offer=True)
 
     def _route(self, s: Session, text: str, cat: str, now, severity: str | None = None) -> Route:
         return route(self.pack, text, cat, severity, rows=s.rows, client_tier=s.client_tier, now=now)
@@ -133,11 +146,15 @@ class Helpbot:
         fixed = self.index.fix(text)           # typos in English words are repaired for matching only; the transcript keeps what the client typed
         if s.language != "en" and fixed != text and sum(x != y for x, y in zip(text.split(), fixed.split())) <= 2 and i18n.detect_language(fixed, "en") == "en":
             s.language = "en"
-        s.messages.append({"role": "user", "text": text})
+        s.messages.append({"role": "user", "text": text, "fixed": fixed if s.language == "en" else text})   # staff see "text"; matching uses "fixed"
         reply = self._respond(s, fixed if s.language == "en" else text, now)
         if "SECRET" in kinds:
             reply.text = f"{t('pin_warning', s.language)}\n\n{reply.text}"
         reply.masked = kinds
+        prev = [m["text"] for m in s.messages if m["role"] == "assistant"][-1:]
+        if prev and prev[0] == reply.text and reply.kind == "clarify" and not reply.offer and s.language in {"en", "rur", "ur"}:
+            rt = s.pending_route or self._route(s, s.said(), s.category or top(category_scores(self.pack, s.said())), now)
+            reply = self._offer(s, rt, t("handoff_offer", s.language), "handoff_offer")
         s.messages.append({"role": "assistant", "text": reply.text})
         return reply
 
@@ -147,6 +164,11 @@ class Helpbot:
             s.batch_id = m.group(0).upper()
         if m := ROWS.search(text):
             s.rows = int(m.group(1))
+        if s.offered and (m := ORDINAL.match(text)):                  # "the first one" / "2" picks from the options just named
+            idx = next(i for i, g in enumerate(m.groups()) if g)
+            if idx < len(s.offered):
+                text = s.offered[idx]
+        s.offered = []
         scores = category_scores(self.pack, text)
         if s.pending_route and YES.match(text):                      # agreed to the case we offered
             return self._case(s, s.pending_route)
@@ -167,7 +189,7 @@ class Helpbot:
         if rt.fast_path or (hits and rt.notify_immediately):
             if cfg.get("escalation", "on_request") != "auto":        # default: a person is involved only when the client asks
                 s.pending_route = rt
-                return Reply(t("urgent", lang, sev=rt.severity, hotline=cfg.get("hotline", ""), team=self.pack.team_name(rt.team)), chips("chips_urgent", lang), route=rt, kind="urgent")
+                return Reply(t("urgent", lang, sev=rt.severity, hotline=cfg.get("hotline", ""), team=self.pack.team_name(rt.team)), chips("chips_urgent", lang), route=rt, kind="urgent", offer=True)
             key = rt.wording_key or ("fraud" if rt.fast_path else "")
             wording = t(key, lang, team=self.pack.team_name(rt.team), hotline=cfg.get("hotline", "")) if key else ""
             return self._case(s, rt, wording, "fast_path" if rt.fast_path else "case")
@@ -183,11 +205,16 @@ class Helpbot:
         if GREET.match(text):
             return self.greeting(lang)
         if words(text) <= GENERIC and not {c for c in scores if c != "general_question"} and not BATCH.search(text) and not CODE.search(text):   # too vague: ask, don't guess
-            return Reply(t("vague", lang), chips("chips_start", lang), kind="clarify")
+            return Reply(t("still_vague" if (s.pending_route or s.batch_id or s.tried) else "vague", lang), chips("chips_start", lang), kind="clarify")
         if NONE.match(text) and s.pending_route:
             s.asked_which = False
             return self._offer(s, s.pending_route, t("none_hand", lang), "handoff_offer")
         found = self.index.best(text, lang, 3)
+        if (not found or found[0]["grounding"] < 0.5) and sum(m["role"] == "user" for m in s.messages) > 1:     # a follow-up: read it together with the last few things the client said
+            recent = " ".join(m.get("fixed", m["text"]) for m in [m for m in s.messages if m["role"] == "user"][-3:])
+            again = self.index.best(recent, lang, 3)
+            if again and (not found or again[0]["grounding"] > found[0]["grounding"]):
+                found = again
         if not scores and not PAYMENT_WORDS.search(text) and not (found and found[0]["grounding"] >= 0.5):
             return Reply(t("out_of_scope", lang), chips("chips_start", lang), kind="decline")
         # answer from the pack
@@ -210,8 +237,11 @@ class Helpbot:
         names = list(dict.fromkeys(label(h) for h in close))[:3]
         if len(names) >= 2 and not found[0]["exact"] and not (found[0]["kind"] == "error" and g >= 1.0 and CODE.search(text)) and not s.asked_which:
             s.asked_which, s.pending_route = True, rt
-            return Reply(lead + t("which", lang), names + [t("none_of_these", lang)], kind="clarify", route=rt)
+            s.offered = names
+            return Reply(lead + self._warm(s, text) + t("which", lang, options=prose(names, lang)), names + [t("none_of_these", lang)], kind="clarify", route=rt, options=names)
         s.asked_which = False
+        if s.tried and found[0]["id"] == s.tried[-1].split(" ", 1)[0] and b and not words(BATCH.sub(" ", text)):   # only a batch ID: don't repeat the same steps
+            return Reply(live.strip() + "\n\n" + t("status_only", lang), chips("chips_feedback", lang)[2:], route=rt, kind="clarify")
         body, used = render_answer(found, lang)
         if problems := violations(body) + verify(body, used):     # never show an answer that does not match its cited records
             self.store.add_gap(text, lang, f"validator:{';'.join(problems)}")
@@ -220,6 +250,8 @@ class Helpbot:
         s.category, s.pending_route = rt.category, rt
         ask = "\n\n" + t("ask_batch", lang) if rt.category in {"failed_disbursement", "pending_batch"} and not s.batch_id else ""
         ev = [{"id": u["id"], "source": u["src"], "text": u["text"], **({"roman": u["rur"]} if lang == "rur" and u.get("rur", {}).get("steps") else {})} for u in used]
-        reply = Reply(f"{lead}{body}{ask}\n\n{cfg.get(f'disclaimer_{lang}') or cfg.get('disclaimer_en', '')}", chips("chips_feedback", lang), sources=[u["id"] for u in used], route=rt, evidence=ev, quoted=body)
+        n = len(s.tried)
+        intro = self._warm(s, text) + pick("lead_in", lang, n)
+        reply = Reply(f"{lead}{intro}\n\n{body}{ask}\n\n{pick('check_in', lang, n)}\n\n{cfg.get(f'disclaimer_{lang}') or cfg.get('disclaimer_en', '')}", chips("chips_feedback", lang), sources=[u["id"] for u in used], route=rt, evidence=ev, quoted=body)
         self.store.log_answer(s.client_id, text, reply.text, ev, self.pack.fingerprint)
         return reply

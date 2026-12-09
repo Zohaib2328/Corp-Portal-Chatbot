@@ -15,9 +15,8 @@ from helpbot.conversation import Helpbot, Session
 from helpbot.datapack import load_pack
 
 ROOT = Path(__file__).resolve().parent.parent
-YES = {"en": "Yes, raise it now", "rur": "Haan, abhi banayein", "ur": "جی، ابھی بنائیں"}
-YES_CASE = {"en": "Yes, raise a case", "rur": "Haan, case banayein", "ur": "جی، کیس بنائیں"}
-BAD = {"en": "Didn't help", "rur": "Hal nahi hua", "ur": "حل نہیں ہوا"}
+YES_WORDS = {"en": "yes please", "rur": "haan please", "ur": "جی ہاں"}
+NOT_HELPED = {"en": "that did not work", "rur": "isse hal nahi hua", "ur": "اس سے حل نہیں ہوا"}
 URDU = re.compile(r"[؀-ۿ]")
 CNIC, OTP = "35202-1234567-1", "482913"
 
@@ -101,7 +100,7 @@ class Run:
         self.key, self.lang, _, self.exp, self.team, self.kind, self.detail = sc
         self.s = Session(client, user_id="agent")
         self.log, self.fails, self.times, self.srcs = [], [], [], set()
-        self.open = text
+        self.open, self.rng = text, random.Random(sum(map(ord, text)))
 
     def say(self, text: str):
         t0 = time.perf_counter()
@@ -117,18 +116,16 @@ class Run:
         for _ in range(5):
             if r.case_ref or r.kind in {"decline", "blocked"}:
                 break
-            if r.kind == "urgent" or (r.kind == "handoff_offer"):
-                r = self.say(YES[self.lang] if r.kind == "urgent" else YES_CASE[self.lang]); said_yes = True
-            elif r.kind == "clarify" and r.chips and r.chips[0] in set(YES_CASE.values()) | set(YES.values()):
-                r = self.say(r.chips[0]); said_yes = True               # the bot offered a case and the client accepted
-            elif r.kind == "clarify" and r.chips and r.route is not None and len(r.chips) > 1:
-                r = self.say(r.chips[0] if "Talk" not in r.chips[0] else self.detail or "ok")
+            if r.offer:                                                    # the bot offered to raise a case: accept in plain words
+                r = self.say(YES_WORDS[self.lang]); said_yes = True
+            elif r.options:                                                # "is it more like A or B?": pick by number or by name
+                r = self.say(self.rng.choice(["the first one", r.options[0], "1"]))
             elif r.kind == "clarify":
                 if self.kind == "vague":
                     break
                 r = self.say(self.detail or "I need help with my payment batch")
             elif r.kind == "answer" and self.kind == "help" and self.exp and bad < 2 and self.key.endswith(("unpaid", "stuck")) and self.st == "ramble":
-                bad += 1; r = self.say(BAD[self.lang])      # a user who is not satisfied: expect a handoff offer, not a loop
+                bad += 1; r = self.say(NOT_HELPED[self.lang])             # still not fixed: expect a handoff offer, not a loop
             else:
                 break
         self.judge(said_yes)
