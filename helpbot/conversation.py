@@ -1,6 +1,8 @@
 """Conversation engine. Code decides routing, severity, priority, case creation and every statement about money; the optional model only proposes."""
 from __future__ import annotations
 
+import os
+
 import re
 import time
 from dataclasses import dataclass, field
@@ -132,7 +134,8 @@ class Helpbot:
         text += "\n\n" + t("case_next", lang, recap=recap)
         if ok and s.email:
             text += "\n\n" + t("copy_sent", lang)
-        return Reply(text + ("" if ok else "\n\n" + t("retrying", lang)), [], ref, rt, kind=kind)
+        why = f" [test mode: {info[:200]}]" if not ok and os.environ.get("HB_TEST_TEAM_EMAIL") else ""   # reason shown only while the test switch is on
+        return Reply(text + ("" if ok else "\n\n" + t("retrying", lang) + why), [], ref, rt, kind=kind)
 
     def _warm(self, s: Session, text: str) -> str:
         """A short human acknowledgement when the client sounds frustrated (at most twice per chat)."""
