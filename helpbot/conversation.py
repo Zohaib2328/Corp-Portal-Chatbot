@@ -10,7 +10,7 @@ from . import i18n, privacy
 from .cases import CaseStore
 from .composer import render_answer, verify, violations
 from .datapack.loader import DataPack
-from .i18n import chips, pick, prose, t
+from .i18n import chips, pick, prose, rupees, t
 from .llm import propose
 from .lookup import PortalLookup, SimulatedLookup
 from .notify import send
@@ -27,6 +27,9 @@ FRUSTRATED = re.compile(r"\b(again|third time|second time|urgent|frustrat\w*|ang
 DECLINE = re.compile(r"^\s*(no|nope|not now|no thanks?|no thank you|nahi|nahin|abhi nahi|rehne do)\b|^\s*(نہیں|ابھی نہیں)", I)
 WHY_BOT = re.compile(r"\bwhy (did|have|are|do) you\b|\byou (raised|created|made|opened) (a |the |this )?(ticket|case)|ticket (kyun|kiyun)|kyun (banaya|bana diya)|آپ نے .*(کیس|ٹکٹ)", I)
 NO_OPTIONS = re.compile(r"\b(no|didn.?t|did not|haven.?t|not) (give|given|show|shown|see|list)\w*\b[^.?!]{0,30}\boptions?\b|\bwhat options\b|\bwhich options\b|\bno options?\b|\boptions? (kahan|kahaan|nahi)", I)
+VALUE_Q = re.compile(r"\b(how much|what(?:'s| is| are)|kitn[ai]|limit|fees?|charges?|cut-?off|maximum|minimum)\b", I)
+FAILURE = re.compile(r"\b(exceed\w*|error|failed|fail\w*|reject\w*|declin\w*|blocked|not working|stuck)\b", I)
+YESNO = re.compile(r"^\s*(can|could|may|do|does|is|are|will|am i|are you|kya)\b|\b(is it possible|able to|allowed to|supports?)\b", I)
 YES = re.compile(r"^\s*(yes|y|ok|okay|sure|please do|confirm|raise it|haan|han|ji|jee|theek hai)\b|^\s*(جی|ہاں|ٹھیک)", I)
 SOLVED = re.compile(r"\b(hal ho gaya|shukriya|solved|fixed|worked|thank(?:s| you)|resolved)\b|شکریہ|حل ہو گیا", I)
 GREET = re.compile(r"^\s*(hi|assalam o alaikum|hello|hey|salam|salaam|assalam\w*|aoa|good (morning|afternoon|evening))\W*$|^\s*(السلام علیکم|سلام)\W*$", I)
@@ -164,6 +167,9 @@ class Helpbot:
         if prev and prev[0] == reply.text and reply.kind == "clarify" and not reply.offer and s.language in {"en", "rur", "ur"}:
             rt = s.pending_route or self._route(s, s.said(), s.category or top(category_scores(self.pack, s.said())), now)
             reply = self._offer(s, rt, pick("handoff_offer", s.language, len(s.messages)), "handoff_offer")
+        reply.text = rupees(reply.text)                      # every amount is shown in rupees
+        for e in reply.evidence:
+            e["text"] = rupees(e["text"])
         s.messages.append({"role": "assistant", "text": reply.text})
         return reply
 
@@ -249,6 +255,15 @@ class Helpbot:
             s.asked_which = False
             return self._offer(s, s.pending_route, t("none_hand", lang), "handoff_offer")
         found = self.index.best(text, lang, 3)
+        value_q = bool(VALUE_Q.search(text)) and not CODE.search(text) and not FAILURE.search(text)
+        direct = False
+        if YESNO.search(text) and not CODE.search(text) and not FAILURE.search(text):       # "can I upload a CSV?": answer yes or no, don't walk through a fix
+            if doc := [h for h in found if h["kind"] == "doc" and h["grounding"] >= 0.6]:
+                qw = {w for w in re.findall(r"[a-z]{3,}", text.lower())} - {"can", "you", "the", "and", "for", "how", "here", "this", "that", "with", "send", "does", "your", "have", "are"}
+                doc.sort(key=lambda h: -len(qw & set(re.findall(r"[a-z]{3,}", h["text"].lower()))))       # the paragraph that shares most words with the question
+                found, direct = [doc[0]], True
+        if value_q and (lim := [h for h in found if h["kind"] == "limit" and h["grounding"] >= 0.9]):
+            found = [lim[0]] + [h for h in found if h is not lim[0] and h["kind"] == "limit"]
         if (not found or found[0]["grounding"] < 0.5) and sum(m["role"] == "user" for m in s.messages) > 1:     # a follow-up: read it together with the last few things the client said
             recent = " ".join(m.get("fixed", m["text"]) for m in [m for m in s.messages if m["role"] == "user"][-3:])
             again = self.index.best(recent, lang, 3)
@@ -260,7 +275,7 @@ class Helpbot:
         live, b = "", None
         if s.batch_id:
             b = self.lookup.batch(s.client_id, s.batch_id)
-            live = t("live", lang, b=s.batch_id, status=b["status"], failed=b["failed_count"], at=b["updated_at"]) if b else t("live_missing", lang, b=s.batch_id)
+            live = t("live", lang, b=s.batch_id, status=b["status"], amount=rupees(b.get("amount_masked", "")) or "-", failed=b["failed_count"], at=b["updated_at"]) if b else t("live_missing", lang, b=s.batch_id)
         lead = live + "\n\n" if live else ""
         g = found[0]["grounding"] if found else 0.0
         need = max(self.pack.routing[rt.category]["min_grounding"], float(cfg.get("min_grounding_floor", 0.4)))
@@ -269,7 +284,7 @@ class Helpbot:
                 return Reply(lead + t("ask_detail", lang), chips("chips_start", lang), kind="clarify", route=rt)
             self.store.add_gap(text, lang, rt.category)
             return self._offer(s, rt, lead + t("no_answer", lang))
-        close = [h for h in found if h["grounding"] >= max(need, g - (0.05 if g >= 0.95 else 0.1))]
+        close = [h for h in found[:1]] if direct or value_q and found and found[0]["kind"] == "limit" else [h for h in found if h["grounding"] >= max(need, g - (0.05 if g >= 0.95 else 0.1))]
         def label(h):
             title = (h.get("rur", {}).get("title") if lang == "rur" else "") or h["title"]
             return title.split(" ", 1)[1] if h["kind"] == "error" else title
@@ -291,6 +306,10 @@ class Helpbot:
         ev = [{"id": u["id"], "source": u["src"], "text": u["text"], **({"roman": u["rur"]} if lang == "rur" and u.get("rur", {}).get("steps") else {})} for u in used]
         n = len(s.tried)
         intro = self._warm(s, text) + pick("lead_in", lang, n)
-        reply = Reply(f"{lead}{intro}\n\n{body}{ask}\n\n{pick('check_in', lang, n)}\n\n{cfg.get(f'disclaimer_{lang}') or cfg.get('disclaimer_en', '')}", chips("chips_feedback", lang), sources=[u["id"] for u in used], route=rt, evidence=ev, quoted=body)
+        if direct or (value_q and found[0]["kind"] == "limit"):                  # a plain question gets a plain answer
+            intro, check = "", ""
+        else:
+            check = pick('check_in', lang, n)
+        reply = Reply(f"{lead}{intro + chr(10)*2 if intro else ''}{body}{ask}{chr(10)*2 + check if check else ''}\n\n{cfg.get(f'disclaimer_{lang}') or cfg.get('disclaimer_en', '')}", chips("chips_feedback", lang), sources=[u["id"] for u in used], route=rt, evidence=ev, quoted=body)
         self.store.log_answer(s.client_id, text, reply.text, ev, self.pack.fingerprint)
         return reply

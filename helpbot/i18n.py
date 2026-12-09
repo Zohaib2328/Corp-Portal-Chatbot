@@ -35,7 +35,7 @@ STRINGS = {
     "which": {"en": "I want to point you to the right fix. Is it more like {options}? Or tell me a bit more about what you're seeing.", "ur": 'میں درست حل بتانا چاہتا ہوں۔ کیا یہ {options} جیسا ہے؟ یا مزید بتائیں کہ آپ کیا دیکھ رہے ہیں۔', "rur": 'Main sahi hal batana chahta hoon. Kya yeh {options} jaisa hai? Ya thora aur batayein ke aap kya dekh rahe hain.'},
     "none_hand": {"en": "Understood. I'll hand this to a person with everything you've told me. Shall I raise a case?", "ur": "سمجھ گیا۔ آپ کی ہر بات کے ساتھ کسی فرد کو دے دوں گا۔ کیا کیس بنا دوں؟", "rur": "Samajh gaya. Aap ki har baat ke saath kisi shakhs ko de dunga. Kya case bana dun?"},
     "ask_detail": {"en": "What is going wrong with it? Describe what you see in your own words.", "ur": "اس میں کیا مسئلہ ہے؟ اپنے الفاظ میں بتائیں۔", "rur": "Is mein kya masla hai? Apne alfaaz mein batayein."},
-    "live": {"en": "Live status for {b} (demo data): {status}, {failed} failed row(s), updated {at}.", "ur": "{b} کی حالت: {status}، ناکام قطاریں {failed}، تازہ کاری {at}۔", "rur": "{b} ki halat (demo data): {status}, nakaam qatarein {failed}, update {at}."},
+    "live": {"en": "Live status for {b} (demo data): {status}, amount {amount}, {failed} failed row(s), updated {at}.", "ur": "{b} کی حالت: {status}، رقم {amount}، ناکام قطاریں {failed}، تازہ کاری {at}۔", "rur": "{b} ki halat (demo data): {status}, raqam {amount}, nakaam qatarein {failed}, update {at}."},
     "live_missing": {"en": "I can't find {b} under your account.", "ur": "آپ کے اکاؤنٹ میں {b} نہیں ملا۔", "rur": "Aap ke account mein {b} nahi mila."},
     "retrying": {"en": "(Our alert to the team is being retried; your case is saved.)", "ur": "(ٹیم کو الرٹ دوبارہ بھیجا جا رہا ہے؛ آپ کا کیس محفوظ ہے۔)", "rur": "(Team ko alert dobara bheja ja raha hai; aap ka case mehfooz hai.)"},
     "lead_in": {"en": "Thanks, that helps. Here's what I'd check:|Okay, let's look at this together.|Got it. Here's what I'd try:", "ur": 'شکریہ، یہ مددگار ہے۔ میں یہ دیکھوں گا:|ٹھیک ہے، مل کر دیکھتے ہیں۔|سمجھ گیا۔ یہ آزمائیں:', "rur": 'Shukriya, yeh madadgar hai. Main yeh dekhunga:|Theek hai, milkar dekhte hain.|Samajh gaya. Yeh try karein:'},
@@ -107,3 +107,18 @@ def prose(names: list[str], lang: str) -> str:
     q = [f"“{x}”" for x in names]
     word = {"en": " or ", "rur": " ya ", "ur": " یا "}.get(lang, " or ")
     return q[0] if len(q) == 1 else ", ".join(q[:-1]) + word + q[-1]
+
+
+def rupees(text: str) -> str:
+    """Every amount is shown in Pakistani rupees: 'PKR 500000' -> 'Rs 500,000', 'PKR 5.1M' -> 'Rs 5.1 million'. Display only; the pack keeps its own values."""
+    import re
+
+    def one(m):
+        num, unit = m.group(1).replace(",", ""), (m.group(2) or "").upper()
+        if unit == "M":
+            return f"Rs {float(num):g} million"
+        if unit == "K":
+            return f"Rs {float(num):g} thousand"
+        n = float(num)
+        return f"Rs {int(n):,}" if n == int(n) else f"Rs {n:,.2f}"
+    return re.sub(r"(?<!\w)(?:PKR|Rs\.?|USD|\$)\s*([\d,]*\d(?:\.\d+)?)(?:\s?([MKmk])\b)?(?!\s?(?:million|thousand))", one, text)
