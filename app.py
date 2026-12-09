@@ -80,7 +80,10 @@ with c2.popover("📋 Track a case", use_container_width=True):
     ref = st.text_input("Case reference", placeholder="HB-2026-000001")
     if ref:
         c = store.get(ref.strip(), client_id=sess.client_id, actor="client")
-        st.success(f"{c['ref']}: {c['status'].replace('_', ' ')} · {mgr.pack.team_name(c['team'])} · priority {c['priority']}") if c else st.warning("No case with that reference on your account.")
+        if c:
+            st.success(f"{c['ref']}: {c['status'].replace('_', ' ')} · {mgr.pack.team_name(c['team'])} · priority {c['priority']}")
+        else:
+            st.warning("No case with that reference on your account.")
 with c3.popover("✉️ Email me a copy", use_container_width=True):
     ss.email = sess.email = st.text_input("Your email", value=ss.email, placeholder="you@company.example")
     st.caption("Tickets you raise will also be sent to this address.")
@@ -116,7 +119,10 @@ def render(reply, i: int, live: bool = False, latest: bool = False) -> None:
                     f'<small>{mgr.pack.team_name(r.team)} · priority {r.priority} · first response within {r.sla_hours:g} h</small></div>', unsafe_allow_html=True)
     elif reply.kind == "urgent":
         st.markdown(f'<div class="case urgent">🚨 <b>This looks urgent</b><br><small>Hotline: {cfg.get("hotline", "")}</small></div>', unsafe_allow_html=True)
-    typewriter(body_of(reply)) if live else st.markdown(body_of(reply))
+    if live:
+        typewriter(body_of(reply))
+    else:
+        st.markdown(body_of(reply))
     if reply.evidence:
         with st.expander("🔎 Verify this answer · " + ", ".join(reply.sources)):
             for e in reply.evidence:
@@ -138,7 +144,10 @@ def render(reply, i: int, live: bool = False, latest: bool = False) -> None:
 
 for i, (role, msg) in enumerate(ss.log):
     with st.chat_message(role, avatar="🧑‍💼" if role == "user" else "💬"):
-        st.markdown(msg) if role == "user" else render(msg, i, latest=i == len(ss.log) - 1)
+        if role == "user":
+            st.markdown(msg)
+        else:
+            render(msg, i, latest=i == len(ss.log) - 1)
 
 typed = st.chat_input(TEXT.get(lang, TEXT["en"])[0], max_chars=cfg.get("limits", {}).get("max_message_chars", 2000))
 text = typed or ss.pop("pending", None)
