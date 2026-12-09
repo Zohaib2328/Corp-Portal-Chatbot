@@ -11,9 +11,9 @@ from .datapack.loader import DataPack
 
 STOP = set("a an the is are was were be been am i me my we our you your it its this that these those of in on at to for from by with and or but not no do does did "
            "what which who whom how when where why can could should would will shall may might if then so as about into than too very just also any all some there here have has had "
-           "mera meri mere hai hain nahi nahin nhi ja jaa rahi raha rahe ho hota hoti kar karo diya kiya hum aap masla mushkil ho gaya gayi hua ka ki ke ko mein se kya aur bhi abhi please tell show give get need want help problem problems issue issues error errors working work wrong trouble question hello hi کو کا کی کے میں سے اور نہیں ہے ہیں ہو پر یہ وہ ایک کر".split())
+           "mera meri mere hai hain nahi nahin nhi ja jaa rahi raha rahe ho hota hoti kar karo diya kiya hum aap masla mushkil ho gaya gayi hua ka ki ke ko mein se kya aur bhi abhi please tell show give get need want help problem problems issue issues error errors working work wrong trouble question hello hi morning salam sir kindly advise thanks thank affecting yesterday anyway asking wondering کو کا کی کے میں سے اور نہیں ہے ہیں ہو پر یہ وہ ایک کر".split())
 CODE = re.compile(r"\bE\d{3}\b", re.I)
-EXTRA = " speak talk someone anyone representative connect there their these about month months statement statements create ticket case complaint person agent human fraud unauthorised unauthorized hacked stolen wrong money pages page checker maker completes payouts payout payments salary salaries employees employee batch upload file portal login reconcile reconciling approve approver transaction history beneficiary wallet duplicate balance funding limit".lower()
+EXTRA = " freeze reverse refund recall release cancel retry speak talk someone anyone representative connect there their these about month months statement statements create ticket case complaint person agent human fraud unauthorised unauthorized hacked stolen wrong money pages page checker maker completes payouts payout payments salary salaries employees employee batch upload file portal login reconcile reconciling approve approver transaction history beneficiary wallet duplicate balance funding limit".lower()
 
 
 def stem(t: str) -> str:
@@ -82,7 +82,7 @@ class Index:
 
     def best(self, query: str, language: str = "en", k: int = 3) -> list[dict]:
         out = self.search(query, language, k)
-        if len(query.split()) > 18:
+        if len(query.split()) > 10:
             for clause in re.split(r"[.;:!?]|, (?:anyway|but|so|and)\b", query):
                 if len(clause.split()) >= 3:
                     alt = self.search(clause, language, k)

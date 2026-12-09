@@ -16,6 +16,8 @@ limits:
   max_messages_per_session: 60
   messages_per_minute: 12
   idle_session_minutes: 20
+  client_messages_per_minute: 120
+  max_sessions_per_client: 200
 handoff:
   auto_offer_after_failed_turns: 2
 stakes:

@@ -3,6 +3,7 @@ dry_run (default) records what WOULD be sent; failures are flagged on the case, 
 from __future__ import annotations
 
 import json
+import re
 import os
 import smtplib
 import time
@@ -10,6 +11,9 @@ import urllib.request
 from email.message import EmailMessage
 
 from .datapack.loader import DataPack
+
+
+VALID_EMAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}")   # one plain address: no names, lists, quotes or line breaks
 
 
 def build_message(pack: DataPack, case: dict) -> dict:
@@ -25,7 +29,7 @@ def build_message(pack: DataPack, case: dict) -> dict:
 def build_client_copy(pack: DataPack, case: dict, email: str) -> dict:
     body = (f"We received your request and opened ticket {case['ref']}.\nTeam: {pack.team_name(case['team'])}\nExpected first response: within {case['sla_hours']:g} hours\n\n"
             f"What we recorded:\n{case['summary']}\n\nQuote {case['ref']} in any follow-up. We will never ask for your PIN, OTP, password or token.")
-    return {"to": [email], "cc": [], "webhook": "", "subject": f"Ticket {case['ref']}: we received your request", "body": body}
+    return {"to": [email.strip()] if VALID_EMAIL.fullmatch(email.strip()) else [], "cc": [], "webhook": "", "subject": f"Ticket {case['ref']}: we received your request", "body": body}
 
 
 def _smtp(m: dict) -> None:
@@ -41,7 +45,7 @@ def _smtp(m: dict) -> None:
 
 
 def send(pack: DataPack, case: dict, client_email: str = "", retries: int = 2) -> tuple[bool, str]:
-    msgs = [build_message(pack, case)] + ([build_client_copy(pack, case, client_email)] if client_email else [])
+    msgs = [build_message(pack, case)] + ([build_client_copy(pack, case, client_email)] if VALID_EMAIL.fullmatch(client_email.strip()) else [])
     if pack.config.get("notifications", {}).get("mode", "dry_run") != "live":
         return True, "dry_run: " + json.dumps([{k: m[k] for k in ("to", "cc", "subject")} for m in msgs], ensure_ascii=False)
     last, pending = "", list(msgs)

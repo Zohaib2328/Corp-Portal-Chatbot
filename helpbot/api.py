@@ -6,7 +6,7 @@ import os
 import time
 
 from fastapi import FastAPI, Header, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import auth
 from .conversation import Session
@@ -15,11 +15,12 @@ from .runtime import build, reload_if_changed
 app = FastAPI(title="Corporate Portal Helpbot API")
 mgr, store, bot = build()
 SESSIONS: dict[str, Session] = {}
+STAMPS: dict[str, list[float]] = {}       # per-client request times: rotating session ids must not dodge the rate limit
 
 
 class ChatIn(BaseModel):
-    session_id: str
-    message: str
+    session_id: str = Field(max_length=100)
+    message: str = Field(max_length=5000)
 
 
 class FeedbackIn(BaseModel):
@@ -52,7 +53,16 @@ def health():
 def chat(body: ChatIn, authorization: str | None = Header(None)):
     who = _who(authorization)
     _expire()
+    lim = mgr.pack.config.get("limits", {})
+    now = time.time()
+    hits = STAMPS[who["client_id"]] = [x for x in STAMPS.get(who["client_id"], []) if now - x < 60]
+    if len(hits) >= lim.get("client_messages_per_minute", 120):
+        raise HTTPException(429, "too many requests for this client, please slow down")
+    hits.append(now)
     key = f"{who['client_id']}:{who.get('user_id', '')}:{body.session_id}"   # sessions are keyed by tenant: no cross-client reuse
+    mine = [k for k in SESSIONS if k.startswith(who["client_id"] + ":")]
+    if key not in SESSIONS and len(mine) >= lim.get("max_sessions_per_client", 200):
+        del SESSIONS[min(mine, key=lambda k: SESSIONS[k].last_active)]      # drop the client's oldest idle chat
     s = SESSIONS.setdefault(key, Session(who["client_id"], who.get("user_id", "user"), who.get("tier", "standard"), email=who.get("email", "")))
     r = bot.handle(s, body.message)
     return {"text": r.text, "chips": r.chips, "kind": r.kind, "case_ref": r.case_ref, "sources": r.sources, "evidence": r.evidence, "pack": mgr.pack.fingerprint, "language": s.language,

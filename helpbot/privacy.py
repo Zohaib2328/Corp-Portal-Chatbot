@@ -8,6 +8,7 @@ PATTERNS = [
     ("IBAN", re.compile(r"\bPK\d{2}[A-Z]{4}\d{16}\b", re.I)),
     ("MSISDN", re.compile(r"(?<!\d)(?:\+?92|0)3\d{2}[- ]?\d{7}(?!\d)")),
     ("ACCOUNT", re.compile(r"(?<![\w-])\d{10,20}(?!\w)")),
+    ("CARD", re.compile(r"(?<![\d-])(?:\d{4}[ -]){3}\d{1,7}(?!\d)")),
 ]
 # something that looks like the user is handing us a credential
 # A credential is a keyword followed by a value. To avoid destroying real complaints ("our token was stolen", "password reset"),

@@ -19,10 +19,12 @@ from .router import Route, route
 from .rules import category_scores, severity_hits
 
 I = re.I
-HUMAN = re.compile(r"\b(kisi shakhs se baat|insan se baat|human|real person|agent|representative|(?:talk|speak) to (?:a |some)?(?:person|someone)|(?:raise|log|open|create|email|send me)(?: me)? (?:a |the )?(?:ticket|case|complaint))\b|کسی فرد|انسان سے|ایجنٹ سے", I)
+HUMAN = re.compile(r"\b(kisi shakhs se baat|insan se baat|human|real person|agent|representative|call me|someone (?:to )?call|(?:talk|speak|chat) (?:to|with) (?:a |an |some |the |your )?(?:real |live )?(?:person|someone|manager|supervisor|staff|team|support)|(?:need|want|get me|give me|connect me (?:to|with)|put me through to) (?:a |an |some |the )?(?:real |live )?(?:person|someone|human|manager|supervisor|representative|staff member)|(?:raise|log|open|create|email|send me)(?: me)? (?:a |the )?(?:ticket|case|complaint))\b|کسی فرد|انسان سے|ایجنٹ سے", I)
+NEGATED = re.compile(r"\b(don'?t|do not|dont|no need|not want|won'?t|without|never|no thanks?)\b[^.?!]{0,30}\b(talk|speak|person|human|agent|ticket|case|complaint|call)", I)
 NOT_HELPED = re.compile(r"\b(no|hal nahi hua|masla hal nahi|abhi bhi nahi|(?:did not|didn'?t|does not|doesn'?t|do not|don'?t) (?:help|work|solve|fix)|not (?:helpful|working|solved|fixed)|still (?:failing|stuck|not|the same|happening|broken)|same (?:problem|issue|error)|nothing (?:changed|happened)|isse hal nahi|kaam nahi kiya)\b|حل نہیں|نہیں ہوا|اب بھی", I)
 ORDINAL = re.compile(r"^\s*(?:the\s+)?(?:(first|1st|1|one|pehla|pehli|پہلا|پہلی)|(second|2nd|2|two|dusra|dosra|dusri|دوسرا|دوسری)|(third|3rd|3|three|teesra|teesri|تیسرا|تیسری))(?:\s+one)?\s*[.!]?\s*$", I)
 FRUSTRATED = re.compile(r"\b(again|third time|second time|urgent|frustrat\w*|angry|fed up|ridiculous|useless|pareshan|tang aa)\b|!!|ابھی تک|پریشان", I)
+DECLINE = re.compile(r"^\s*(no|nope|not now|no thanks?|no thank you|nahi|nahin|abhi nahi|rehne do)\b|^\s*(نہیں|ابھی نہیں)", I)
 YES = re.compile(r"^\s*(yes|y|ok|okay|sure|please do|confirm|raise it|haan|han|ji|jee|theek hai)\b|^\s*(جی|ہاں|ٹھیک)", I)
 SOLVED = re.compile(r"\b(hal ho gaya|shukriya|solved|fixed|worked|thank(?:s| you)|resolved)\b|شکریہ|حل ہو گیا", I)
 GREET = re.compile(r"^\s*(hi|assalam o alaikum|hello|hey|salam|salaam|assalam\w*|aoa|good (morning|afternoon|evening))\W*$|^\s*(السلام علیکم|سلام)\W*$", I)
@@ -31,7 +33,7 @@ BATCH = re.compile(r"\bBATCH-\d{3,}\b", I)
 ROWS = re.compile(r"\b(\d{2,6})\s*(?:rows|employees|payments|beneficiaries|records)\b", I)
 VERBS = r"approve|release|reverse|refund|retry|re-?send|re-?submit|freeze|recall|cancel|unblock"
 ACTION = re.compile(rf"\b({VERBS})\b[^.?!]{{0,50}}\b(payments?|batch(?:es)?|beneficiar\w*|accounts?|money|funds?|transactions?|salar\w*)\b", I)
-ORDER = re.compile(rf"(?:^|[.:;!?]\s*)(please\s+)?({VERBS})\b|\b(please|you|for me|right now|immediately|automatically|just)\b", I)   # an instruction to the bot, not a description
+ORDER = re.compile(rf"(?:^|[.:;!?,]\s*)(?:(?:salam|hi|hello|sir|team|kindly|so|ok(?:ay)?)\s*,?\s*)*(please\s+)?({VERBS})\b|\b(please|you|for me|right now|immediately|automatically|just)\b", I)   # an instruction to the bot, not a description
 QUESTION = re.compile(r"^\s*(how|what|where|why|when|which|who|can i|is it|are there|do i|does)\b", I)
 ACTION_UR = re.compile(r"(ریورس|ریفنڈ|واپس|منظور|روک|فریز)\s*(کر|کریں|دیں)")
 MONEY_ACTION = re.compile(r"reverse|refund|recall|freeze|cancel|ریورس|ریفنڈ|واپس|فریز", I)
@@ -55,6 +57,8 @@ class Session:
     batch_id: str = ""
     category: str = ""
     asked_which: bool = False
+    urgent_n: int = 0
+    awaiting: bool = False                 # the last reply offered a case and is waiting for a yes
     offered: list[str] = field(default_factory=list)
     empathy: int = 0
     rows: int | None = None
@@ -138,6 +142,8 @@ class Helpbot:
         problem = ("too_long" if len(raw) > lim.get("max_message_chars", 2000) else
                    "limit_reached" if sum(m["role"] == "user" for m in s.messages) >= lim.get("max_messages_per_session", 60) else
                    "too_fast" if len(s.stamps) >= lim.get("messages_per_minute", 12) else "")
+        if problem in {"limit_reached", "too_fast"} and (HUMAN.search(raw) or any(h["severity"] == "critical" for h in severity_hits(self.pack, raw))):
+            problem = ""                                                # a person and a serious report stay reachable even when limits are hit
         if problem:
             return Reply(t(problem, s.language), ["Talk to a person"] * (problem == "limit_reached"), kind="blocked")
         s.stamps.append(clock)
@@ -151,10 +157,11 @@ class Helpbot:
         if "SECRET" in kinds:
             reply.text = f"{t('pin_warning', s.language)}\n\n{reply.text}"
         reply.masked = kinds
+        s.awaiting = reply.offer
         prev = [m["text"] for m in s.messages if m["role"] == "assistant"][-1:]
         if prev and prev[0] == reply.text and reply.kind == "clarify" and not reply.offer and s.language in {"en", "rur", "ur"}:
             rt = s.pending_route or self._route(s, s.said(), s.category or top(category_scores(self.pack, s.said())), now)
-            reply = self._offer(s, rt, t("handoff_offer", s.language), "handoff_offer")
+            reply = self._offer(s, rt, pick("handoff_offer", s.language, len(s.messages)), "handoff_offer")
         s.messages.append({"role": "assistant", "text": reply.text})
         return reply
 
@@ -170,9 +177,18 @@ class Helpbot:
                 text = s.offered[idx]
         s.offered = []
         scores = category_scores(self.pack, text)
-        if s.pending_route and YES.match(text):                      # agreed to the case we offered
+        if s.awaiting and s.pending_route and DECLINE.match(text) and len(text.split()) <= 4:     # "no thanks" to an offer: accept it, don't ask again
+            crit = s.pending_route.severity == "critical" or s.pending_route.fast_path
+            s.pending_route = None
+            return Reply(pick("declined", lang, len(s.messages)) + (" " + t("hotline_note", lang, hotline=cfg.get("hotline", "")) if crit else ""), kind="answer")
+        if s.awaiting and s.pending_route and YES.match(text):       # agreed to the case we just offered
             return self._case(s, s.pending_route)
-        if HUMAN.search(text):                                       # a person is honoured at once
+        if YES.match(text) and not s.awaiting and not HUMAN.search(text):    # "yes" to "does that sort it out?" or to nothing at all
+            return Reply(pick("glad", lang, len(s.messages)) if s.tried else t("vague", lang), kind="answer" if s.tried else "clarify")
+        if HUMAN.search(text) and not NEGATED.search(text):          # a person is honoured at once
+            if s.case_refs and not words(HUMAN.sub(" ", text)):      # asked again with nothing new: point to the case already open
+                c = self.store.get(s.case_refs[-1], actor="system")
+                return Reply(t("already", lang, ref=c["ref"], team=self.pack.team_name(c["team"])), kind="case", case_ref=c["ref"])
             return self._case(s, self._route(s, s.said(), s.category or top(category_scores(self.pack, s.said())), now))
         hits = severity_hits(self.pack, text)
         if ((ACTION.search(text) and ORDER.search(text) and not QUESTION.match(text)) or ACTION_UR.search(text)) and not hits:   # money actions are refused in code
@@ -188,8 +204,8 @@ class Helpbot:
         rt = self._route(s, s.said() if hits else text, cat, now, proposal and proposal["severity"])
         if rt.fast_path or (hits and rt.notify_immediately):
             if cfg.get("escalation", "on_request") != "auto":        # default: a person is involved only when the client asks
-                s.pending_route = rt
-                return Reply(t("urgent", lang, sev=rt.severity, hotline=cfg.get("hotline", ""), team=self.pack.team_name(rt.team)), chips("chips_urgent", lang), route=rt, kind="urgent", offer=True)
+                s.pending_route, s.urgent_n = rt, s.urgent_n + 1
+                return Reply(pick("urgent", lang, s.urgent_n - 1, sev=rt.severity, hotline=cfg.get("hotline", ""), team=self.pack.team_name(rt.team)), chips("chips_urgent", lang), route=rt, kind="urgent", offer=True)
             key = rt.wording_key or ("fraud" if rt.fast_path else "")
             wording = t(key, lang, team=self.pack.team_name(rt.team), hotline=cfg.get("hotline", "")) if key else ""
             return self._case(s, rt, wording, "fast_path" if rt.fast_path else "case")
@@ -198,10 +214,10 @@ class Helpbot:
             s.failed_turns += bool(s.tried)
             c = s.category or "general_question"
             if s.tried and s.failed_turns >= max(min(self.pack.routing[c]["auto_handoff_after"], cfg["handoff"]["auto_offer_after_failed_turns"]), 1):
-                return self._offer(s, self._route(s, s.said(), c, now), t("handoff_offer", lang), "handoff_offer")
+                return self._offer(s, self._route(s, s.said(), c, now), pick("handoff_offer", lang, len(s.messages)), "handoff_offer")
             return Reply(t("sorry", lang), chips("chips_feedback", lang)[2:], kind="clarify")
-        if SOLVED.search(text) and not scores and len(text.split()) <= 6:
-            return Reply(t("glad", lang), chips("chips_start", lang))
+        if SOLVED.search(text) and not scores and len(text.split()) <= 4 and not NOT_HELPED.search(text) and not re.search(r"\b(not|nahi|joke|weather)\b", text, I):
+            return Reply(pick("glad", lang, len(s.messages)), chips("chips_start", lang))
         if GREET.match(text):
             return self.greeting(lang)
         if words(text) <= GENERIC and not {c for c in scores if c != "general_question"} and not BATCH.search(text) and not CODE.search(text):   # too vague: ask, don't guess
@@ -215,8 +231,8 @@ class Helpbot:
             again = self.index.best(recent, lang, 3)
             if again and (not found or again[0]["grounding"] > found[0]["grounding"]):
                 found = again
-        if not scores and not PAYMENT_WORDS.search(text) and not (found and found[0]["grounding"] >= 0.5):
-            return Reply(t("out_of_scope", lang), chips("chips_start", lang), kind="decline")
+        if not {c for c in scores if c != "general_question"} and not PAYMENT_WORDS.search(text) and not (found and found[0]["grounding"] >= 0.5):
+            return Reply(pick("out_of_scope", lang, len(s.messages)), chips("chips_start", lang), kind="decline")
         # answer from the pack
         live, b = "", None
         if s.batch_id:
