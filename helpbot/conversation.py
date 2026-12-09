@@ -34,6 +34,7 @@ EXPLAIN_Q = re.compile(r"^\s*(how|what|why|where|who|when|which|explain|tell me|
 ABOUT_BOT = re.compile(r"\b(who are you|what are you|what can you do|what do you do|how can you help|what can i ask|your name|are you (a )?(bot|human|ai)|tum kaun|aap kaun|aap kya kar)", I)
 HOW_ARE_YOU = re.compile(r"\bhow are you\b|\bhow'?s it going\b|\baap kaise hain\b|\bkya haal\b", I)
 BYE = re.compile(r"^\s*(bye|goodbye|see you|take care|allah hafiz|khuda hafiz)\b", I)
+FOLLOWUP = re.compile(r"\b(it|that|this|them|those|these|they|still|again|also|same|else|more|then|what about|how about|and|but|why|so)\b|^\s*\S+(\s+\S+)?\s*$", I)   # words that lean on the previous message
 YES = re.compile(r"^\s*(yes|y|ok|okay|sure|please do|confirm|raise it|haan|han|ji|jee|theek hai)\b|^\s*(جی|ہاں|ٹھیک)", I)
 SOLVED = re.compile(r"\b(hal ho gaya|shukriya|solved|fixed|worked|thank(?:s| you)|resolved)\b|شکریہ|حل ہو گیا", I)
 GREET = re.compile(r"^\s*(hi|assalam o alaikum|hello|hey|salam|salaam|assalam\w*|aoa|good (morning|afternoon|evening))\W*$|^\s*(السلام علیکم|سلام)\W*$", I)
@@ -281,7 +282,7 @@ class Helpbot:
                     found, direct = [doc[0]], True
         if lim:
             found = [lim[0]] + [h for h in found if h is not lim[0] and h["kind"] == "limit"]
-        if (not found or found[0]["grounding"] < 0.5) and sum(m["role"] == "user" for m in s.messages) > 1:     # a follow-up: read it together with the last few things the client said
+        if (not found or found[0]["grounding"] < 0.5) and sum(m["role"] == "user" for m in s.messages) > 1 and FOLLOWUP.search(text):     # a follow-up: read it together with the last few things the client said
             recent = " ".join(m.get("fixed", m["text"]) for m in [m for m in s.messages if m["role"] == "user"][-3:])
             again = self.index.best(recent, lang, 3)
             if again and (not found or again[0]["grounding"] > found[0]["grounding"]):
