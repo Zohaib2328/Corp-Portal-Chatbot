@@ -77,6 +77,8 @@ with h2.popover("⋯", use_container_width=True):
             st.warning("No case with that reference on your account.")
     ss.email = sess.email = st.text_input("Email for ticket copies", value=ss.email, placeholder="you@company.example")
     st.caption("Demo settings")
+    from helpbot import vision
+    st.caption("Picture readers: " + (", ".join(vision.available()) or "none installed"))
     client = st.selectbox("Demo client", ["CLIENT-A", "CLIENT-B", "CLIENT-C", "CLIENT-D"], index=["CLIENT-A", "CLIENT-B", "CLIENT-C", "CLIENT-D"].index(ss.client))
     if client != ss.client:
         ss.client, ss.sess, ss.log = client, Session(client, user_id="demo-user"), []

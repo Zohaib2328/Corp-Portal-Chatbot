@@ -8,5 +8,6 @@ langchain-google-genai
 pytest
 httpx
 pillow
+pytesseract
 rapidocr-onnxruntime; sys_platform != "darwin"
 pyobjc-framework-Vision; sys_platform == "darwin"

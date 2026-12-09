@@ -61,6 +61,37 @@ def _apple(png: bytes) -> list[str] | None:
     return [o.topCandidates_(1)[0].string() for o in (req.results() or []) if o.topCandidates_(1)]
 
 
+def _tesseract(png: bytes) -> list[str] | None:
+    try:
+        import pytesseract
+        from PIL import Image
+        return [x for x in pytesseract.image_to_string(Image.open(io.BytesIO(png))).splitlines() if x.strip()]
+    except Exception:  # noqa: BLE001 - library or the tesseract program is missing
+        return None
+
+
+def available() -> list[str]:
+    """Which readers can run here (shown in the demo menu so a missing one is easy to spot)."""
+    out = []
+    try:
+        import rapidocr_onnxruntime  # noqa: F401
+        out.append("rapidocr")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import pytesseract
+        pytesseract.get_tesseract_version()
+        out.append("tesseract")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import Vision  # noqa: F401
+        out.append("apple-vision")
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
 def read_image(data: bytes) -> Read:
     if len(data) > MAX_BYTES:
         return Read(problem="too_big")
@@ -69,7 +100,7 @@ def read_image(data: bytes) -> Read:
     except Exception:  # noqa: BLE001
         return Read(problem="bad_file")
     lines, tried = None, 0
-    for backend in (_rapidocr, _apple):
+    for backend in (_tesseract, _rapidocr, _apple):
         try:
             lines = backend(png)
         except Exception:  # noqa: BLE001
