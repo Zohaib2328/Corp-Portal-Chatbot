@@ -22,12 +22,22 @@ st.set_page_config(page_title="Corporate Portal Helpbot", page_icon="💬", layo
 TEXT = {"en": ("Tell me what's going on...", "Thinking..."), "rur": ("Batayein kya masla hai...", "Dekh raha hoon..."), "ur": ("بتائیں کیا مسئلہ ہے...", "دیکھ رہا ہوں...")}
 
 
+def code_version() -> str:
+    from pathlib import Path
+    return str(sorted((f.name, f.stat().st_mtime_ns) for f in Path(__file__).parent.glob("helpbot/*.py")))
+
+
 @st.cache_resource
-def system():
-    return build()
+def system(version: str):                       # new code on disk means a fresh bot, so a redeploy never keeps serving old behaviour
+    import importlib
+    import sys
+    for name in [m for m in sys.modules if m.startswith("helpbot")]:
+        importlib.reload(sys.modules[name]) if name != "helpbot" else None
+    from helpbot.runtime import build as _build
+    return _build()
 
 
-mgr, store, bot = system()
+mgr, store, bot = system(code_version())
 reload_if_changed(mgr, bot)
 cfg, ss = mgr.pack.config, st.session_state
 

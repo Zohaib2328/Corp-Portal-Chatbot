@@ -25,6 +25,7 @@ NOT_HELPED = re.compile(r"\b(no|hal nahi hua|masla hal nahi|abhi bhi nahi|(?:did
 ORDINAL = re.compile(r"^\s*(?:the\s+)?(?:(first|1st|1|one|pehla|pehli|پہلا|پہلی)|(second|2nd|2|two|dusra|dosra|dusri|دوسرا|دوسری)|(third|3rd|3|three|teesra|teesri|تیسرا|تیسری))(?:\s+one)?\s*[.!]?\s*$", I)
 FRUSTRATED = re.compile(r"\b(again|third time|second time|urgent|frustrat\w*|angry|fed up|ridiculous|useless|pareshan|tang aa)\b|!!|ابھی تک|پریشان", I)
 DECLINE = re.compile(r"^\s*(no|nope|not now|no thanks?|no thank you|nahi|nahin|abhi nahi|rehne do)\b|^\s*(نہیں|ابھی نہیں)", I)
+WHY_BOT = re.compile(r"\bwhy (did|have|are|do) you\b|\byou (raised|created|made|opened) (a |the |this )?(ticket|case)|ticket (kyun|kiyun)|kyun (banaya|bana diya)|آپ نے .*(کیس|ٹکٹ)", I)
 YES = re.compile(r"^\s*(yes|y|ok|okay|sure|please do|confirm|raise it|haan|han|ji|jee|theek hai)\b|^\s*(جی|ہاں|ٹھیک)", I)
 SOLVED = re.compile(r"\b(hal ho gaya|shukriya|solved|fixed|worked|thank(?:s| you)|resolved)\b|شکریہ|حل ہو گیا", I)
 GREET = re.compile(r"^\s*(hi|assalam o alaikum|hello|hey|salam|salaam|assalam\w*|aoa|good (morning|afternoon|evening))\W*$|^\s*(السلام علیکم|سلام)\W*$", I)
@@ -177,6 +178,10 @@ class Helpbot:
                 text = s.offered[idx]
         s.offered = []
         scores = category_scores(self.pack, text)
+        if WHY_BOT.search(text):          # a question about what the bot itself just did
+            if s.case_refs:
+                return Reply(t("why_case", lang, ref=s.case_refs[-1]), kind="answer")
+            return Reply(t("why_none", lang), kind="answer")
         if s.awaiting and s.pending_route and DECLINE.match(text) and len(text.split()) <= 4:     # "no thanks" to an offer: accept it, don't ask again
             crit = s.pending_route.severity == "critical" or s.pending_route.fast_path
             s.pending_route = None
