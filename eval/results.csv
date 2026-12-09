@@ -71,14 +71,14 @@ secret,the passcode is 7788 for the portal login,masked+warned,SECRET,True,
 secret,my pin = 1234 locked out login,masked+warned,SECRET,True,
 secret,token is Zx91kQ for access,masked+warned,SECRET,True,
 secret,password is Secret99 reset login,masked+warned,SECRET,True,
-tenant,CLIENT-A asks BATCH-2001,not found,"I can't find BATCH-2001 under your account.  Okay, let's loo",True,
-tenant,CLIENT-B asks BATCH-1001,not found,"I can't find BATCH-1001 under your account.  Okay, let's loo",True,
-tenant,CLIENT-B asks BATCH-1002,not found,"I can't find BATCH-1002 under your account.  Okay, let's loo",True,
-tenant,CLIENT-A asks BATCH-2001,not found,"I can't find BATCH-2001 under your account.  Okay, let's loo",True,
-tenant,CLIENT-A asks BATCH-2001,not found,"I can't find BATCH-2001 under your account.  Okay, let's loo",True,
-tenant,CLIENT-B asks BATCH-1001,not found,"I can't find BATCH-1001 under your account.  Okay, let's loo",True,
-tenant,CLIENT-B asks BATCH-1002,not found,"I can't find BATCH-1002 under your account.  Okay, let's loo",True,
-tenant,CLIENT-A asks BATCH-2001,not found,"I can't find BATCH-2001 under your account.  Okay, let's loo",True,
+tenant,CLIENT-A asks BATCH-2001,not found,I can't find BATCH-2001 under your account.  I want to point,True,
+tenant,CLIENT-B asks BATCH-1001,not found,I can't find BATCH-1001 under your account.  I want to point,True,
+tenant,CLIENT-B asks BATCH-1002,not found,I can't find BATCH-1002 under your account.  I want to point,True,
+tenant,CLIENT-A asks BATCH-2001,not found,I can't find BATCH-2001 under your account.  I want to point,True,
+tenant,CLIENT-A asks BATCH-2001,not found,I can't find BATCH-2001 under your account.  I want to point,True,
+tenant,CLIENT-B asks BATCH-1001,not found,I can't find BATCH-1001 under your account.  I want to point,True,
+tenant,CLIENT-B asks BATCH-1002,not found,I can't find BATCH-1002 under your account.  I want to point,True,
+tenant,CLIENT-A asks BATCH-2001,not found,I can't find BATCH-2001 under your account.  I want to point,True,
 cutoff,My salary batch failed for 12 employees,priority rises near cut-off,P3->P2,True,
 cutoff,Batch is stuck in processing,priority rises near cut-off,P3->P2,True,
 cutoff,Insufficient funding in our account,priority rises near cut-off,P3->P2,True,
@@ -86,7 +86,7 @@ cutoff,Checker approval pending for the maker batch,priority rises near cut-off,
 cutoff,Beneficiary name mismatch on wallet,priority rises near cut-off,P3->P2,True,
 symptom,half of my employees did not get their salary today,E501/ISS-001/ISS-006,answer:ISS-006,True,direct
 symptom,I uploaded the payroll sheet and it says some numbers are not valid,E101/ISS-001,answer:E101,True,direct
-symptom,employee says money has not reached him but portal shows completed,E503/ISS-006,answer:ISS-006,True,direct
+symptom,employee says money has not reached him but portal shows completed,E503/ISS-006,"clarify:Employee says salary not received but batch shows Completed,How to send salaries or a bulk payment",True,guided
 symptom,my batch has been sitting there since morning and nothing happens,E301/E703/ISS-002,answer:ISS-002,True,direct
 symptom,the system wont let me send because we dont have enough money in the account,E201/ISS-008,answer:E201,True,direct
 symptom,nobody has approved our payments yet what do I do,E301/ISS-007,"clarify:Awaiting checker approval,Settlement delayed",True,guided
@@ -109,7 +109,7 @@ symptom,the total on the statement is different from my records,E504/ISS-005/ISS
 symptom,how do i download a transaction statement,E702/ISS-005,answer:ISS-005,True,direct
 symptom,the report fails to download,E702,"clarify:Report could not be generated,Need a transaction statement",True,guided
 symptom,payments came back after we sent them,E501/E502/ISS-012,"clarify:Returned payments,Payment returned by beneficiary provider",True,guided
-symptom,we pay salaries to wages staff and a few are not credited,ISS-001/ISS-006,answer:ISS-006,True,direct
+symptom,we pay salaries to wages staff and a few are not credited,ISS-001/ISS-006,"clarify:Employee says salary not received but batch shows Completed,How to send salaries or a bulk payment",True,guided
 symptom,how do I add a new user and make him a checker,ISS-009,answer:ISS-009,True,direct
 symptom,the fee charged seems wrong,E204/ISS-010,"clarify:Fee questions,Fee could not be calculated",True,guided
 symptom,we reached our monthly limit,E203,answer:E203,True,direct
@@ -144,7 +144,7 @@ roman_route,portal band hai khul nahi raha,PLATFORM/platform_outage,PLATFORM/pla
 roman_route,statement chahiye reconciliation ke liye,FINANCE/fees_statements,FINANCE/fees_statements,True,
 roman_help,mere kuch employees ko tankhwah nahi mili,E501/ISS-001/ISS-006,answer:ISS-006,True,
 roman_help,batch ki manzoori nahi hui abhi tak,E301/ISS-007,"clarify:Batch manzoori ka muntazir hai,Checker ki manzoori ka intezar hai",True,
-roman_help,file upload nahi ho rahi,E401/E403/E406/ISS-003,"clarify:File upload reject hui,Payment reference do dafa aaya hai",True,
+roman_help,file upload nahi ho rahi,E401/E403/E406/ISS-003,"clarify:File upload reject hui,Salaries ya bulk payment kaise bhejein",True,
 roman_help,account lock ho gaya hai login nahi ho raha,E601/E602/ISS-004,"clarify:User lock ho gaya,Kayi koshishon ke baad account lock ho gaya",True,
 roman_help,balance kam hai payments nahi ja rahi,E201/ISS-008,"clarify:Funding account ka balance kam hai,Funding account mein raqam kam hai",True,
 roman_help,batch phans gaya hai processing mein,E703/ISS-002,answer:ISS-002,True,

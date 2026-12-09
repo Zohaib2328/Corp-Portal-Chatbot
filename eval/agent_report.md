@@ -1,4 +1,4 @@
-# Test agent report (seed 129)
+# Test agent report (seed 103)
 
 97 conversations, 1 with at least one problem, 1 problems in total.
 
@@ -6,16 +6,17 @@
 |---|---|
 | topic_not_resolved | 1 |
 
-## stuck (en, style typo)
-- **topic_not_resolved**: BATCH-1004 has been sitting three since yesterday, nothing is moving
+## upload (en, style ramble)
+- **topic_not_resolved**: so yesterday our HR head asked me to check something before the month end meeting and I wasn't sure who to ask
 ```
-U: BATCH-1004 has been sitting three since yesterday, nothing is moving
-B: [answer] Live status for BATCH-1004 (demo data): Processing, 0 failed row(s), updated 2026-12-07 08:45.
+U: so yesterday our HR head asked me to check something before the month end meeting and I wasn't sure who to ask, anyway: the portal refuses my payment file
+B: [answer] Okay, let's look at this together.
 
-Okay, let's look at this together.
-
-**Employee says salary not received but batch shows Completed**
-1. Check the row in the batch detail
-2. confirm the number and provider
-3. ask the employee to 
+**How to send salaries or a bulk payment**
+1. The maker uploads the payment file
+2. the portal validates it and shows any row errors
+3. fix those rows and upload again
+4. submit the batch for approval
+5. a checker approves it
+6. follow the status in the b
 ```

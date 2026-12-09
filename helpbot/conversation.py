@@ -26,6 +26,7 @@ ORDINAL = re.compile(r"^\s*(?:the\s+)?(?:(first|1st|1|one|pehla|pehli|پہلا|�
 FRUSTRATED = re.compile(r"\b(again|third time|second time|urgent|frustrat\w*|angry|fed up|ridiculous|useless|pareshan|tang aa)\b|!!|ابھی تک|پریشان", I)
 DECLINE = re.compile(r"^\s*(no|nope|not now|no thanks?|no thank you|nahi|nahin|abhi nahi|rehne do)\b|^\s*(نہیں|ابھی نہیں)", I)
 WHY_BOT = re.compile(r"\bwhy (did|have|are|do) you\b|\byou (raised|created|made|opened) (a |the |this )?(ticket|case)|ticket (kyun|kiyun)|kyun (banaya|bana diya)|آپ نے .*(کیس|ٹکٹ)", I)
+NO_OPTIONS = re.compile(r"\b(no|didn.?t|did not|haven.?t|not) (give|given|show|shown|see|list)\w*\b[^.?!]{0,30}\boptions?\b|\bwhat options\b|\bwhich options\b|\bno options?\b|\boptions? (kahan|kahaan|nahi)", I)
 YES = re.compile(r"^\s*(yes|y|ok|okay|sure|please do|confirm|raise it|haan|han|ji|jee|theek hai)\b|^\s*(جی|ہاں|ٹھیک)", I)
 SOLVED = re.compile(r"\b(hal ho gaya|shukriya|solved|fixed|worked|thank(?:s| you)|resolved)\b|شکریہ|حل ہو گیا", I)
 GREET = re.compile(r"^\s*(hi|assalam o alaikum|hello|hey|salam|salaam|assalam\w*|aoa|good (morning|afternoon|evening))\W*$|^\s*(السلام علیکم|سلام)\W*$", I)
@@ -172,6 +173,8 @@ class Helpbot:
             s.batch_id = m.group(0).upper()
         if m := ROWS.search(text):
             s.rows = int(m.group(1))
+        if s.offered and NO_OPTIONS.search(text):                    # "you gave me no option": show them again, as a list
+            return Reply(t("options_again", lang) + "\n\n" + "\n".join(f"{i}. {n}" for i, n in enumerate(s.offered, 1)), kind="clarify", options=list(s.offered))
         if s.offered and (m := ORDINAL.match(text)):                  # "the first one" / "2" picks from the options just named
             idx = next(i for i, g in enumerate(m.groups()) if g)
             if idx < len(s.offered):
@@ -259,7 +262,7 @@ class Helpbot:
         if len(names) >= 2 and not found[0]["exact"] and not (found[0]["kind"] == "error" and g >= 1.0 and CODE.search(text)) and not s.asked_which:
             s.asked_which, s.pending_route = True, rt
             s.offered = names
-            return Reply(lead + self._warm(s, text) + t("which", lang, options=prose(names, lang)), names + [t("none_of_these", lang)], kind="clarify", route=rt, options=names)
+            return Reply(lead + self._warm(s, text) + t("which", lang, options=prose(names, lang)) + "\n\n" + "\n".join(f"{i}. {n}" for i, n in enumerate(names, 1)), names + [t("none_of_these", lang)], kind="clarify", route=rt, options=names)
         s.asked_which = False
         if s.tried and found[0]["id"] == s.tried[-1].split(" ", 1)[0] and b and not words(BATCH.sub(" ", text)):   # only a batch ID: don't repeat the same steps
             return Reply(live.strip() + "\n\n" + t("status_only", lang), chips("chips_feedback", lang)[2:], route=rt, kind="clarify")
