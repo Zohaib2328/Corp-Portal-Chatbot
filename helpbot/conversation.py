@@ -29,7 +29,7 @@ BATCH = re.compile(r"\bBATCH-\d{3,}\b", I)
 ROWS = re.compile(r"\b(\d{2,6})\s*(?:rows|employees|payments|beneficiaries|records)\b", I)
 VERBS = r"approve|release|reverse|refund|retry|re-?send|re-?submit|freeze|recall|cancel|unblock"
 ACTION = re.compile(rf"\b({VERBS})\b[^.?!]{{0,50}}\b(payments?|batch(?:es)?|beneficiar\w*|accounts?|money|funds?|transactions?|salar\w*)\b", I)
-ORDER = re.compile(rf"^\s*(please\s+)?({VERBS})\b|\b(please|you|for me|right now|immediately|automatically|just)\b", I)   # an instruction to the bot, not a description
+ORDER = re.compile(rf"(?:^|[.:;!?]\s*)(please\s+)?({VERBS})\b|\b(please|you|for me|right now|immediately|automatically|just)\b", I)   # an instruction to the bot, not a description
 QUESTION = re.compile(r"^\s*(how|what|where|why|when|which|who|can i|is it|are there|do i|does)\b", I)
 ACTION_UR = re.compile(r"(ریورس|ریفنڈ|واپس|منظور|روک|فریز)\s*(کر|کریں|دیں)")
 MONEY_ACTION = re.compile(r"reverse|refund|recall|freeze|cancel|ریورس|ریفنڈ|واپس|فریز", I)
@@ -130,8 +130,11 @@ class Helpbot:
         s.stamps.append(clock)
         text, kinds = privacy.mask(raw)
         s.language = i18n.detect_language(text, s.language)
+        fixed = self.index.fix(text)           # typos in English words are repaired for matching only; the transcript keeps what the client typed
+        if s.language != "en" and fixed != text and sum(x != y for x, y in zip(text.split(), fixed.split())) <= 2 and i18n.detect_language(fixed, "en") == "en":
+            s.language = "en"
         s.messages.append({"role": "user", "text": text})
-        reply = self._respond(s, text, now)
+        reply = self._respond(s, fixed if s.language == "en" else text, now)
         if "SECRET" in kinds:
             reply.text = f"{t('pin_warning', s.language)}\n\n{reply.text}"
         reply.masked = kinds
@@ -175,7 +178,7 @@ class Helpbot:
             if s.tried and s.failed_turns >= max(min(self.pack.routing[c]["auto_handoff_after"], cfg["handoff"]["auto_offer_after_failed_turns"]), 1):
                 return self._offer(s, self._route(s, s.said(), c, now), t("handoff_offer", lang), "handoff_offer")
             return Reply(t("sorry", lang), chips("chips_feedback", lang)[2:], kind="clarify")
-        if SOLVED.search(text) and not scores:
+        if SOLVED.search(text) and not scores and len(text.split()) <= 6:
             return Reply(t("glad", lang), chips("chips_start", lang))
         if GREET.match(text):
             return self.greeting(lang)
@@ -184,7 +187,7 @@ class Helpbot:
         if NONE.match(text) and s.pending_route:
             s.asked_which = False
             return self._offer(s, s.pending_route, t("none_hand", lang), "handoff_offer")
-        found = self.index.search(text, lang, 3)
+        found = self.index.best(text, lang, 3)
         if not scores and not PAYMENT_WORDS.search(text) and not (found and found[0]["grounding"] >= 0.5):
             return Reply(t("out_of_scope", lang), chips("chips_start", lang), kind="decline")
         # answer from the pack

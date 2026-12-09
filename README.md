@@ -60,3 +60,9 @@ Roman Urdu is detected automatically (and stays sticky). Everything the bot says
 
 ## Docker
 `docker compose up --build` starts the API (8000), client chat (8501) and admin (8502) from one image, bound to 127.0.0.1. Secrets come from `.env`; edit `knowledge_pack/` on the host and press Reload in the admin app; cases and the audit log live in the `helpbot-data` volume (back it up). Put an HTTPS reverse proxy in front before exposing anything. Not yet built or run: Docker is not installed on the development machine.
+
+## Test agent (simulated clients)
+`python -m eval.agent [--seed N] [--llm]` runs ~100 whole conversations: messy wording, typos, rambling, Roman Urdu and Urdu, injection attempts,
+cross-client probes, money-action demands, OTP/CNIC leaks. It answers the bot's questions like a client would, and judges each conversation
+(no promises or credential requests, no echoed secrets, urgent cases only after consent and to the right team, no leaks, no loops, right topic).
+Failures are written to `eval/agent_report.md`. Try several seeds. `--llm` adds complaints written by Gemini (needs a valid key).

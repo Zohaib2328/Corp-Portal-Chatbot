@@ -24,3 +24,16 @@ locked,lock ho gaya|lock ho gayi
 balance insufficient,balance kam|paise kam|funds kam|funding kam
 portal down,portal band|site band|portal nahi khul raha|site nahi khul rahi
 upload,upload nahi
+batch,payment run|pay run|payroll run|salary run
+stuck,not finished|never completes|never finishes|has not finished|khatam nahi ho raha|khatam nahi hota|complete nahi ho raha|finish nahi ho raha
+failed not received,nahi aaye|nahi aaya|nahi pohanche|nahi pahunche|nahi pohnche|wallet mein nahi
+returned,bounced back|came back|wapas aa gaye|wapas aayi
+portal slow,timing out|keeps timing out|just spins|wont load|not loading|spins
+add user,give access|new colleague|needs a login|needs access|joined finance
+upload file error,refuses my|rejects my|will not go through|wont go through|put in the excel|reject kar raha
+payment,پیسے|رقم|ادائیگی
+failed not received,نہیں ملی|نہیں پہنچے|نہیں پہنچی|نہیں آئے|نہیں ملے
+employee,عملے|ملازمین|ملازم|اسٹاف
+locked login password,nahi ja pa raha|andar nahi ja pa|password bhool|account band ho gaya|password yaad nahi
+salary,تنخواہ|تنخواہیں|تنخواه
+fee,charge|charges|charged|per transfer|per payment fee

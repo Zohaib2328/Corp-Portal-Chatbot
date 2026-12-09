@@ -2,6 +2,7 @@
 so each item's words are precomputed once and a search is a few set operations (well under a millisecond per message)."""
 from __future__ import annotations
 
+import difflib
 import math
 import re
 from collections import Counter
@@ -10,8 +11,9 @@ from .datapack.loader import DataPack
 
 STOP = set("a an the is are was were be been am i me my we our you your it its this that these those of in on at to for from by with and or but not no do does did "
            "what which who whom how when where why can could should would will shall may might if then so as about into than too very just also any all some there here have has had "
-           "mera meri mere hai hain nahi nahin nhi ja jaa rahi raha rahe ho hota hoti kar karo diya kiya hum aap masla mushkil ho gaya gayi hua ka ki ke ko mein se kya aur bhi abhi please tell show give get need want help problem problems issue issues error errors working work wrong trouble question hello hi".split())
+           "mera meri mere hai hain nahi nahin nhi ja jaa rahi raha rahe ho hota hoti kar karo diya kiya hum aap masla mushkil ho gaya gayi hua ka ki ke ko mein se kya aur bhi abhi please tell show give get need want help problem problems issue issues error errors working work wrong trouble question hello hi کو کا کی کے میں سے اور نہیں ہے ہیں ہو پر یہ وہ ایک کر".split())
 CODE = re.compile(r"\bE\d{3}\b", re.I)
+EXTRA = " speak talk someone anyone representative connect there their these about month months statement statements create ticket case complaint person agent human fraud unauthorised unauthorized hacked stolen wrong money pages page checker maker completes payouts payout payments salary salaries employees employee batch upload file portal login reconcile reconciling approve approver transaction history beneficiary wallet duplicate balance funding limit".lower()
 
 
 def stem(t: str) -> str:
@@ -54,12 +56,39 @@ class Index:
         self.idf = {w: math.log(1 + len(items) / n) for w, n in df.items()}
         self.items = items
         self.syn = {v: canon for canon, vs in pack.synonyms.items() for v in vs}
+        raw = set(re.findall(r"[a-z]{4,}", " ".join(it["text"] for it in items).lower() + " " + " ".join(list(self.syn) + list(pack.synonyms)).lower() + " " + " ".join("|".join(r["phrases_en"] for r in pack.severity_rules) + "|" + "|".join(c["keywords_en"] for c in pack.routing.values()) for _ in (0,)).lower() + EXTRA))
+        self.vocab, self.by_first = raw, {}
+        raw |= {w for w in STOP if w.isascii() and len(w) >= 4}
+        for w in raw:
+            self.by_first.setdefault(w[0], []).append(w)
+
+    def fix(self, text: str) -> str:
+        """Repair typos in English words ("statemnet" -> statement) by matching against the pack's own vocabulary; digits, ids and known words are left alone."""
+        def one(m):
+            w = m.group(0)
+            lw = w.lower()
+            if len(lw) < 5 or lw in self.vocab or lw in STOP:
+                return w
+            near = difflib.get_close_matches(lw, self.by_first.get(lw[0], ()), n=1, cutoff=0.78)
+            ok = near and not near[0].startswith(lw) and not lw.startswith(near[0]) and abs(len(near[0]) - len(lw)) <= 2 and (sorted(near[0]) == sorted(lw) or difflib.SequenceMatcher(None, near[0], lw).ratio() >= 0.84)
+            return near[0] if ok else w
+        return re.sub(r"[A-Za-z]+(?![\w-]*\d)", one, text)
 
     def expand(self, query: str) -> str:
         """Add the canonical word for each synonym used ("wages" -> salary) so everyday wording matches the pack."""
         low = query.lower()
         extra = dict.fromkeys(c for v, c in self.syn.items() if re.search(rf"(?<!\w){re.escape(v)}(?!\w)", low))
         return f"{query} {' '.join(extra)}" if extra else query
+
+    def best(self, query: str, language: str = "en", k: int = 3) -> list[dict]:
+        out = self.search(query, language, k)
+        if len(query.split()) > 18:
+            for clause in re.split(r"[.;:!?]|, (?:anyway|but|so|and)\b", query):
+                if len(clause.split()) >= 3:
+                    alt = self.search(clause, language, k)
+                    if alt and (not out or alt[0]["grounding"] > out[0]["grounding"]):
+                        out = alt
+        return out
 
     def search(self, query: str, language: str = "en", k: int = 3) -> list[dict]:
         language = "en" if language == "rur" else language       # Roman Urdu is matched through synonyms.csv onto the English pack
