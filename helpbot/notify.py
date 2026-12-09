@@ -44,9 +44,27 @@ def _smtp(m: dict) -> None:
         s.send_message(msg)
 
 
+_SENT: list[float] = []     # timestamps of live sends, for the hourly cap
+
+
+def _redirect(m: dict, to: str) -> dict:
+    return {**m, "to": [to], "cc": [], "webhook": ""}
+
+
 def send(pack: DataPack, case: dict, client_email: str = "", retries: int = 2) -> tuple[bool, str]:
     msgs = [build_message(pack, case)] + ([build_client_copy(pack, case, client_email)] if VALID_EMAIL.fullmatch(client_email.strip()) else [])
-    if pack.config.get("notifications", {}).get("mode", "dry_run") != "live":
+    mode = os.environ.get("HB_NOTIFY_MODE") or pack.config.get("notifications", {}).get("mode", "dry_run")
+    test_to = os.environ.get("HB_TEST_TEAM_EMAIL", "").strip()      # test switch (set in secrets, not in the repo): every team email goes to this one address
+    if mode == "live" and test_to and VALID_EMAIL.fullmatch(test_to):
+        msgs = [_redirect(msgs[0], test_to)] + msgs[1:]
+    if mode == "live" and test_to:                                   # public demo: cap real sends so nobody can use it to flood the inbox
+        cap = int(os.environ.get("HB_MAX_EMAILS_PER_HOUR", "10"))
+        now = time.time()
+        _SENT[:] = [t for t in _SENT if now - t < 3600]
+        if len(_SENT) + len(msgs) > cap:
+            return False, "hourly email cap reached"
+        _SENT.extend([now] * len(msgs))
+    if mode != "live":
         return True, "dry_run: " + json.dumps([{k: m[k] for k in ("to", "cc", "subject")} for m in msgs], ensure_ascii=False)
     last, pending = "", list(msgs)
     for attempt in range(retries + 1):
