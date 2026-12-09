@@ -28,7 +28,7 @@ DECLINE = re.compile(r"^\s*(no|nope|not now|no thanks?|no thank you|nahi|nahin|a
 WHY_BOT = re.compile(r"\bwhy (did|have|are|do) you\b|\byou (raised|created|made|opened) (a |the |this )?(ticket|case)|ticket (kyun|kiyun)|kyun (banaya|bana diya)|آپ نے .*(کیس|ٹکٹ)", I)
 NO_OPTIONS = re.compile(r"\b(no|didn.?t|did not|haven.?t|not) (give|given|show|shown|see|list)\w*\b[^.?!]{0,30}\boptions?\b|\bwhat options\b|\bwhich options\b|\bno options?\b|\boptions? (kahan|kahaan|nahi)", I)
 VALUE_Q = re.compile(r"\b(how much|what(?:'s| is| are)|kitn[ai]|limit|fees?|charges?|cut-?off|maximum|minimum)\b", I)
-FAILURE = re.compile(r"\b(exceed\w*|error|failed|fail\w*|reject\w*|declin\w*|blocked|not working|stuck)\b", I)
+FAILURE = re.compile(r"\b(exceed\w*|error|failed|fail\w*|reject\w*|refus\w*|nahi|declin\w*|blocked|not working|stuck)\b", I)
 YESNO = re.compile(r"^\s*(can|could|may|do|does|is|are|will|am i|are you|kya)\b|\b(is it possible|able to|allowed to|supports?)\b", I)
 YES = re.compile(r"^\s*(yes|y|ok|okay|sure|please do|confirm|raise it|haan|han|ji|jee|theek hai)\b|^\s*(جی|ہاں|ٹھیک)", I)
 SOLVED = re.compile(r"\b(hal ho gaya|shukriya|solved|fixed|worked|thank(?:s| you)|resolved)\b|شکریہ|حل ہو گیا", I)
@@ -256,6 +256,9 @@ class Helpbot:
             return self._offer(s, s.pending_route, t("none_hand", lang), "handoff_offer")
         found = self.index.best(text, lang, 3)
         value_q = bool(VALUE_Q.search(text)) and not CODE.search(text) and not FAILURE.search(text)
+        if FAILURE.search(text) and not YESNO.match(text):            # a problem report is not a "how do I" or "what can you do" question
+            kept = [h for h in found if h["kind"] != "doc" and not h["title"].startswith("How to")]
+            found = kept or found
         direct = False
         if YESNO.search(text) and not CODE.search(text) and not FAILURE.search(text):       # "can I upload a CSV?": answer yes or no, don't walk through a fix
             if doc := [h for h in found if h["kind"] == "doc" and h["grounding"] >= 0.6]:

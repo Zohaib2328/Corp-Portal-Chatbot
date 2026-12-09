@@ -144,7 +144,7 @@ roman_route,portal band hai khul nahi raha,PLATFORM/platform_outage,PLATFORM/pla
 roman_route,statement chahiye reconciliation ke liye,FINANCE/fees_statements,FINANCE/fees_statements,True,
 roman_help,mere kuch employees ko tankhwah nahi mili,E501/ISS-001/ISS-006,answer:ISS-006,True,
 roman_help,batch ki manzoori nahi hui abhi tak,E301/ISS-007,"clarify:Batch manzoori ka muntazir hai,Checker ki manzoori ka intezar hai",True,
-roman_help,file upload nahi ho rahi,E401/E403/E406/ISS-003,"clarify:File upload reject hui,Salaries ya bulk payment kaise bhejein",True,
+roman_help,file upload nahi ho rahi,E401/E403/E406/ISS-003,"clarify:File upload reject hui,Payment reference do dafa aaya hai",True,
 roman_help,account lock ho gaya hai login nahi ho raha,E601/E602/ISS-004,"clarify:User lock ho gaya,Kayi koshishon ke baad account lock ho gaya",True,
 roman_help,balance kam hai payments nahi ja rahi,E201/ISS-008,"clarify:Funding account ka balance kam hai,Funding account mein raqam kam hai",True,
 roman_help,batch phans gaya hai processing mein,E703/ISS-002,answer:ISS-002,True,
