@@ -58,7 +58,13 @@ header[data-testid="stHeader"]{background:transparent}
 .case.urgent{border-color:#ffd0d0;background:#FFF1F1;border-left-color:#D92D20}
 .case b{font-size:1.02rem}.case small{color:#52606d}
 .foot{color:#6b7785;font-size:.78rem;text-align:center;margin-top:.6rem}
-@media (max-width:640px){.hero h1{font-size:1.2rem}.block-container{padding-left:.7rem;padding-right:.7rem}}
+html{scroll-behavior:smooth}
+.stButton>button p,[data-testid="stPopover"] button p{white-space:normal;line-height:1.25;margin:0}
+[data-testid="stChatMessage"],.case{animation:fade .25s ease-out}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (max-width:640px){.hero{padding:.9rem 1rem}.hero h1{font-size:1.15rem}.hero p{font-size:.85rem}.block-container{padding-left:.7rem;padding-right:.7rem}
+[data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:.4rem!important}[data-testid="stColumn"]{min-width:0!important;flex:1 1 0!important}
+.stButton>button{padding:.45rem .5rem;font-size:.88rem}}
 </style>""", unsafe_allow_html=True)
 
 # ---------- session ----------
@@ -74,9 +80,9 @@ st.markdown(f"<style>{'[data-testid=stChatMessage],[data-testid=stChatInput]{dir
 # ---------- header + controls ----------
 st.markdown(f'<div class="hero"><h1>💬 {cfg["bot_name"]}<span class="demo">DEMO · fictional data</span></h1>'
             '<p>Fast help with payments, batches, files and access. Describe the problem in your own words, no error code needed.</p></div>', unsafe_allow_html=True)
-c1, c2, c3, c4 = st.columns([3, 1.5, 1.7, 1.2])
-ss.lang = c1.segmented_control("Language", list(LANGS), default=ss.lang, label_visibility="collapsed") or ss.lang
-with c2.popover("📋 Track a case", use_container_width=True):
+ss.lang = st.segmented_control("Language", list(LANGS), default=ss.lang, label_visibility="collapsed") or ss.lang
+c2, c3, c4 = st.columns(3)
+with c2.popover("📋 Track", use_container_width=True):
     ref = st.text_input("Case reference", placeholder="HB-2026-000001")
     if ref:
         c = store.get(ref.strip(), client_id=sess.client_id, actor="client")
@@ -84,7 +90,7 @@ with c2.popover("📋 Track a case", use_container_width=True):
             st.success(f"{c['ref']}: {c['status'].replace('_', ' ')} · {mgr.pack.team_name(c['team'])} · priority {c['priority']}")
         else:
             st.warning("No case with that reference on your account.")
-with c3.popover("✉️ Email me a copy", use_container_width=True):
+with c3.popover("✉️ Email", use_container_width=True):
     ss.email = sess.email = st.text_input("Your email", value=ss.email, placeholder="you@company.example")
     st.caption("Tickets you raise will also be sent to this address.")
 with c4.popover("⚙️ Demo", use_container_width=True):
@@ -99,11 +105,11 @@ with c4.popover("⚙️ Demo", use_container_width=True):
 
 # ---------- rendering ----------
 def typewriter(text: str) -> None:
-    ph, acc = st.empty(), ""
-    for w in re.findall(r"\S+\s*", text):
+    ph, acc, ws = st.empty(), "", re.findall(r"\S+\s*", text)
+    for w in ws:
         acc += w
         ph.markdown(acc)
-        time.sleep(0.012)
+        time.sleep(min(0.012, 0.6 / max(len(ws), 1)))
     ph.markdown(text)
 
 
@@ -133,7 +139,7 @@ def render(reply, i: int, live: bool = False, latest: bool = False) -> None:
                     st.text("\n".join(x for x in e["roman"].values() if x))
             st.caption(f"Quoted word for word from the knowledge pack, version {mgr.pack.fingerprint}.")
     if latest and reply.chips:
-        cols = st.columns(min(len(reply.chips), 3))
+        cols = st.columns(min(len(reply.chips), 2))
         for j, chip in enumerate(reply.chips):
             if cols[j % len(cols)].button(chip, key=f"chip{i}_{j}", type="primary" if (j == 0 and reply.kind in {"urgent", "handoff_offer"}) else "secondary", use_container_width=True):
                 ss.pending = chip
