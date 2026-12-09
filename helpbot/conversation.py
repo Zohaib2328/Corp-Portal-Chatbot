@@ -35,6 +35,7 @@ ABOUT_BOT = re.compile(r"\b(who are you|what are you|what can you do|what do you
 HOW_ARE_YOU = re.compile(r"\bhow are you\b|\bhow'?s it going\b|\baap kaise hain\b|\bkya haal\b", I)
 BYE = re.compile(r"^\s*(bye|goodbye|see you|take care|allah hafiz|khuda hafiz)\b", I)
 FOLLOWUP = re.compile(r"\b(it|that|this|them|those|these|they|still|again|also|same|else|more|then|what about|how about|and|but|why|so)\b|^\s*\S+(\s+\S+)?\s*$", I)   # words that lean on the previous message
+ADD_NOTE = re.compile(r"\badd (this|that|it|more|another|a note)\b[^.?!]{0,25}\b(case|ticket|complaint)\b|\b(update|attach)\b[^.?!]{0,20}\b(case|ticket)\b", I)
 YES = re.compile(r"^\s*(yes|y|ok|okay|sure|please do|confirm|raise it|haan|han|ji|jee|theek hai)\b|^\s*(جی|ہاں|ٹھیک)", I)
 SOLVED = re.compile(r"\b(hal ho gaya|shukriya|solved|fixed|worked|thank(?:s| you)|resolved)\b|شکریہ|حل ہو گیا", I)
 GREET = re.compile(r"^\s*(hi|assalam o alaikum|hello|hey|salam|salaam|assalam\w*|aoa|good (morning|afternoon|evening))\W*$|^\s*(السلام علیکم|سلام)\W*$", I)
@@ -127,6 +128,8 @@ class Helpbot:
         unit = {"en": ("min", "h"), "ur": ("منٹ", "گھنٹے"), "rur": ("minute", "ghantay")}[lang]
         sla = f"{int(hrs * 60)} {unit[0]}" if hrs < 1 else f"{hrs:g} {unit[1]}"
         text = (prefix + "\n\n" if prefix else "") + t("case_created", lang, ref=ref, team=self.pack.team_name(rt.team), sla=sla)
+        recap = "; ".join(x for x in (rt.category.replace("_", " "), f"batch {s.batch_id}" if s.batch_id else "", f"{s.rows} rows" if s.rows else "", f"priority {rt.priority}") if x)   # built from fields, never an echo of free text
+        text += "\n\n" + t("case_next", lang, recap=recap)
         if ok and s.email:
             text += "\n\n" + t("copy_sent", lang)
         return Reply(text + ("" if ok else "\n\n" + t("retrying", lang)), [], ref, rt, kind=kind)
@@ -207,6 +210,9 @@ class Helpbot:
                 text = s.offered[idx]
         s.offered = []
         scores = category_scores(self.pack, text)
+        if s.case_refs and ADD_NOTE.search(text):
+            self.store.event(s.case_refs[-1], "client", "note", " ".join(m["text"] for m in s.messages if m["role"] == "user")[-500:])
+            return Reply(t("noted", lang, ref=s.case_refs[-1]), kind="case", case_ref=s.case_refs[-1])
         if WHY_BOT.search(text):          # a question about what the bot itself just did
             if s.case_refs:
                 return Reply(t("why_case", lang, ref=s.case_refs[-1]), kind="answer")
@@ -220,8 +226,11 @@ class Helpbot:
         if YES.match(text) and not s.awaiting and not HUMAN.search(text):    # "yes" to "does that sort it out?" or to nothing at all
             return Reply(pick("glad", lang, len(s.messages)) if s.tried else t("vague", lang), kind="answer" if s.tried else "clarify")
         if HUMAN.search(text) and not NEGATED.search(text):          # a person is honoured at once
-            if s.case_refs and not words(HUMAN.sub(" ", text)):      # asked again with nothing new: point to the case already open
+            if s.case_refs:                                          # a case is already open: attach what is new to it instead of opening another
                 c = self.store.get(s.case_refs[-1], actor="system")
+                if words(HUMAN.sub(" ", text)):
+                    self.store.event(c["ref"], "client", "note", text[:500])
+                    return Reply(t("noted", lang, ref=c["ref"]), kind="case", case_ref=c["ref"])
                 return Reply(t("already", lang, ref=c["ref"], team=self.pack.team_name(c["team"])), kind="case", case_ref=c["ref"])
             return self._case(s, self._route(s, s.said(), s.category or top(category_scores(self.pack, s.said())), now))
         hits = severity_hits(self.pack, text)
