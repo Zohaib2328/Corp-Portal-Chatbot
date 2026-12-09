@@ -291,7 +291,7 @@ def test_vague_greeting_and_chip_flow(bot):
     s = Session("CLIENT-A")
     assert bot.handle(s, "hello", now=NOON).kind == "answer"
     r = bot.handle(s, "I have a problem", now=NOON)
-    assert r.kind == "clarify" and "no error code needed" in r.text and r.chips
+    assert r.kind == "clarify" and "what would you like to know" in r.text.lower() and r.chips
     assert bot.handle(Session("CLIENT-A"), "what is the weather", now=NOON).kind == "decline"
     s2 = Session("CLIENT-A")
     r = bot.handle(s2, "nobody has approved our payments yet", now=NOON)

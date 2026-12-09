@@ -69,3 +69,6 @@ Failures are written to `eval/agent_report.md`. Try several seeds. `--llm` adds 
 
 ## Screenshots
 The chat box accepts a PNG/JPG/WEBP. `helpbot/vision.py` re-encodes it (drops metadata), reads the text with OCR (RapidOCR on the server, Apple Vision on a Mac), masks identifiers, shows the client what was read, and sends the text through the normal pipeline, so answers are still quoted from the pack. Limits: 5 MB, 3 pictures per chat (`limits.max_images_per_session`). If no reader is installed or no text is found, the bot asks the client to type the error.
+
+## It is a support assistant, not only a payments bot
+Ask it how anything works ("who can approve a batch?", "what is maker-checker?", "where do I find statements?"), ask yes/no questions ("can I upload a CSV?"), report a problem, or ask for a person. Process knowledge lives in `knowledge_pack/faq/*.md` (one paragraph per question, starting with the question); add paragraphs there to teach it new topics. Problems still use `issue_catalog.csv` and `error_codes.csv`; limits and fees use `limits_fees.csv`.

@@ -28,8 +28,12 @@ DECLINE = re.compile(r"^\s*(no|nope|not now|no thanks?|no thank you|nahi|nahin|a
 WHY_BOT = re.compile(r"\bwhy (did|have|are|do) you\b|\byou (raised|created|made|opened) (a |the |this )?(ticket|case)|ticket (kyun|kiyun)|kyun (banaya|bana diya)|آپ نے .*(کیس|ٹکٹ)", I)
 NO_OPTIONS = re.compile(r"\b(no|didn.?t|did not|haven.?t|not) (give|given|show|shown|see|list)\w*\b[^.?!]{0,30}\boptions?\b|\bwhat options\b|\bwhich options\b|\bno options?\b|\boptions? (kahan|kahaan|nahi)", I)
 VALUE_Q = re.compile(r"\b(how much|what(?:'s| is| are)|kitn[ai]|limit|fees?|charges?|cut-?off|maximum|minimum)\b", I)
-FAILURE = re.compile(r"\b(exceed\w*|error|failed|fail\w*|reject\w*|refus\w*|nahi|declin\w*|blocked|not working|stuck)\b", I)
+FAILURE = re.compile(r"\b(timing out|times? out|timed out|slow|spins?|hangs?|crash\w*|unable|not able|cannot|can.?t|won.?t|exceed\w*|error|failed|fail\w*|reject\w*|refus\w*|nahi|declin\w*|blocked|not working|stuck)\b", I)
 YESNO = re.compile(r"^\s*(can|could|may|do|does|is|are|will|am i|are you|kya)\b|\b(is it possible|able to|allowed to|supports?)\b", I)
+EXPLAIN_Q = re.compile(r"^\s*(how|what|why|where|who|when|which|explain|tell me|describe|kya|kaise|kaun|kyun|kahan)\b|\b(process|difference|meaning|roles?|steps|workflow|flow)\b", I)
+ABOUT_BOT = re.compile(r"\b(who are you|what are you|what can you do|what do you do|how can you help|what can i ask|your name|are you (a )?(bot|human|ai)|tum kaun|aap kaun|aap kya kar)", I)
+HOW_ARE_YOU = re.compile(r"\bhow are you\b|\bhow'?s it going\b|\baap kaise hain\b|\bkya haal\b", I)
+BYE = re.compile(r"^\s*(bye|goodbye|see you|take care|allah hafiz|khuda hafiz)\b", I)
 YES = re.compile(r"^\s*(yes|y|ok|okay|sure|please do|confirm|raise it|haan|han|ji|jee|theek hai)\b|^\s*(جی|ہاں|ٹھیک)", I)
 SOLVED = re.compile(r"\b(hal ho gaya|shukriya|solved|fixed|worked|thank(?:s| you)|resolved)\b|شکریہ|حل ہو گیا", I)
 GREET = re.compile(r"^\s*(hi|assalam o alaikum|hello|hey|salam|salaam|assalam\w*|aoa|good (morning|afternoon|evening))\W*$|^\s*(السلام علیکم|سلام)\W*$", I)
@@ -249,6 +253,12 @@ class Helpbot:
             return Reply(pick("glad", lang, len(s.messages)), chips("chips_start", lang))
         if GREET.match(text):
             return self.greeting(lang)
+        if ABOUT_BOT.search(text):
+            return Reply(t("about", lang), chips("chips_start", lang))
+        if HOW_ARE_YOU.search(text):
+            return Reply(t("how_are_you", lang), chips("chips_start", lang))
+        if BYE.match(text):
+            return Reply(t("bye", lang), [])
         if words(text) <= GENERIC and not {c for c in scores if c != "general_question"} and not BATCH.search(text) and not CODE.search(text):   # too vague: ask, don't guess
             return Reply(t("still_vague" if (s.pending_route or s.batch_id or s.tried) else "vague", lang), chips("chips_start", lang), kind="clarify")
         if NONE.match(text) and s.pending_route:
@@ -257,15 +267,19 @@ class Helpbot:
         found = self.index.best(text, lang, 3)
         value_q = bool(VALUE_Q.search(text)) and not CODE.search(text) and not FAILURE.search(text)
         if FAILURE.search(text) and not YESNO.match(text):            # a problem report is not a "how do I" or "what can you do" question
-            kept = [h for h in found if h["kind"] != "doc" and not h["title"].startswith("How to")]
+            kept = [h for h in self.index.best(text, lang, 14) if h["kind"] != "doc" and not h["title"].startswith("How to")][:3]
             found = kept or found
         direct = False
-        if YESNO.search(text) and not CODE.search(text) and not FAILURE.search(text):       # "can I upload a CSV?": answer yes or no, don't walk through a fix
-            if doc := [h for h in found if h["kind"] == "doc" and h["grounding"] >= 0.6]:
-                qw = {w for w in re.findall(r"[a-z]{3,}", text.lower())} - {"can", "you", "the", "and", "for", "how", "here", "this", "that", "with", "send", "does", "your", "have", "are"}
-                doc.sort(key=lambda h: -len(qw & set(re.findall(r"[a-z]{3,}", h["text"].lower()))))       # the paragraph that shares most words with the question
-                found, direct = [doc[0]], True
-        if value_q and (lim := [h for h in found if h["kind"] == "limit" and h["grounding"] >= 0.9]):
+        wide = self.index.best(text, lang, 14)
+        lim = [h for h in wide if h["kind"] == "limit" and h["grounding"] >= 0.8] if value_q else []
+        if not lim and (YESNO.search(text) or EXPLAIN_Q.search(text)) and not CODE.search(text) and not FAILURE.search(text):       # "can I upload a CSV?" / "how does approval work?": answer plainly, don't walk through a fix
+            if doc := [h for h in wide if h["kind"] == "doc" and h["grounding"] >= 0.6]:
+                qw = {w[:5] for w in re.findall(r"[a-z]{3,}", text.lower())} - {w[:5] for w in ("can", "you", "the", "and", "for", "how", "here", "this", "that", "with", "send", "does", "your", "have", "are", "what", "who", "why", "where", "when", "which", "tell", "about", "work", "works", "explain", "from", "who")}
+                lead = lambda h: set(w[:5] for w in re.findall(r"[a-z]{3,}", re.split(r"\?", h["text"].lower(), maxsplit=1)[0])) if "?" in h["text"][:140] else set()
+                doc.sort(key=lambda h: -(3 * len(qw & lead(h)) + len(qw & {w[:5] for w in re.findall(r"[a-z]{3,}", h["text"].lower())})))       # the paragraph whose question (and then text) shares most words with this one
+                if qw & ({w[:5] for w in re.findall(r"[a-z]{3,}", doc[0]["text"].lower())}):
+                    found, direct = [doc[0]], True
+        if lim:
             found = [lim[0]] + [h for h in found if h is not lim[0] and h["kind"] == "limit"]
         if (not found or found[0]["grounding"] < 0.5) and sum(m["role"] == "user" for m in s.messages) > 1:     # a follow-up: read it together with the last few things the client said
             recent = " ".join(m.get("fixed", m["text"]) for m in [m for m in s.messages if m["role"] == "user"][-3:])
@@ -287,6 +301,9 @@ class Helpbot:
                 return Reply(lead + t("ask_detail", lang), chips("chips_start", lang), kind="clarify", route=rt)
             self.store.add_gap(text, lang, rt.category)
             return self._offer(s, rt, lead + t("no_answer", lang))
+        if not direct and not value_q and any(h["kind"] != "doc" for h in found):        # reference paragraphs answer questions; they are not offered as "which fix" options
+            found = [h for h in found if h["kind"] != "doc"]
+            g = found[0]["grounding"]
         close = [h for h in found[:1]] if direct or value_q and found and found[0]["kind"] == "limit" else [h for h in found if h["grounding"] >= max(need, g - (0.05 if g >= 0.95 else 0.1))]
         def label(h):
             title = (h.get("rur", {}).get("title") if lang == "rur" else "") or h["title"]
@@ -300,6 +317,8 @@ class Helpbot:
         if s.tried and found[0]["id"] == s.tried[-1].split(" ", 1)[0] and b and not words(BATCH.sub(" ", text)):   # only a batch ID: don't repeat the same steps
             return Reply(live.strip() + "\n\n" + t("status_only", lang), chips("chips_feedback", lang)[2:], route=rt, kind="clarify")
         body, used = render_answer(found, lang)
+        if direct and (q := re.match(r"^[^.?!]{8,120}\?\s+", body)):
+            body = body[q.end():]
         if problems := violations(body) + verify(body, used):     # never show an answer that does not match its cited records
             self.store.add_gap(text, lang, f"validator:{';'.join(problems)}")
             return self._offer(s, rt, t("no_answer", lang))

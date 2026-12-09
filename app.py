@@ -66,7 +66,7 @@ lang = sess.language          # follows whatever language the client last wrote 
 
 # ---------- header: a name and one small menu, nothing else ----------
 h1, h2 = st.columns([6, 1], vertical_alignment="center")
-h1.markdown(f'<div class="top" style="border:0;margin:0;padding:0"><div class="logo">💬</div><div><b>{cfg["bot_name"]}</b><small>Payments, batches, files and access</small></div></div>', unsafe_allow_html=True)
+h1.markdown(f'<div class="top" style="border:0;margin:0;padding:0"><div class="logo">💬</div><div><b>{cfg["bot_name"]}</b><small>Ask anything about Corporate Portal</small></div></div>', unsafe_allow_html=True)
 with h2.popover("⋯", use_container_width=True):
     ref = st.text_input("Track a case", placeholder="HB-2026-000001")
     if ref:
@@ -141,7 +141,7 @@ for i, (role, msg) in enumerate(ss.log):
         else:
             render(msg, i, latest=i == len(ss.log) - 1)
 
-typed = st.chat_input("Message in English, اردو or Roman Urdu, or attach a screenshot...", max_chars=cfg.get("limits", {}).get("max_message_chars", 2000),
+typed = st.chat_input("Ask a question, report a problem, or attach a screenshot...", max_chars=cfg.get("limits", {}).get("max_message_chars", 2000),
                       accept_file=True, file_type=["png", "jpg", "jpeg", "webp"])
 shot = None
 if typed and not isinstance(typed, str):                       # text plus an optional screenshot

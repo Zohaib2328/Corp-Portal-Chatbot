@@ -70,7 +70,7 @@ class Index:
             if len(lw) < 5 or lw in self.vocab or lw in STOP:
                 return w
             near = difflib.get_close_matches(lw, self.by_first.get(lw[0], ()), n=1, cutoff=0.78)
-            ok = near and not near[0].startswith(lw) and not lw.startswith(near[0]) and abs(len(near[0]) - len(lw)) <= 2 and (sorted(near[0]) == sorted(lw) or difflib.SequenceMatcher(None, near[0], lw).ratio() >= 0.84)
+            ok = near and not near[0].startswith(lw) and not lw.startswith(near[0]) and abs(len(near[0]) - len(lw)) <= 2 and (sorted(near[0]) == sorted(lw) or difflib.SequenceMatcher(None, near[0], lw).ratio() >= 0.86)
             return near[0] if ok else w
         return re.sub(r"[A-Za-z]+(?![\w-]*\d)", one, text)
 
