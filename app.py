@@ -28,13 +28,8 @@ def code_version() -> str:
 
 
 @st.cache_resource
-def system(version: str):                       # new code on disk means a fresh bot, so a redeploy never keeps serving old behaviour
-    import importlib
-    import sys
-    for name in [m for m in sys.modules if m.startswith("helpbot")]:
-        importlib.reload(sys.modules[name]) if name != "helpbot" else None
-    from helpbot.runtime import build as _build
-    return _build()
+def system(version: str):                       # keyed on the source files: new code on disk means a fresh bot
+    return build()
 
 
 mgr, store, bot = system(code_version())
