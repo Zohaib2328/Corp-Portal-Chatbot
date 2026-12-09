@@ -35,6 +35,7 @@ YESNO = re.compile(r"^\s*(can|could|may|do|does|is|are|will|am i|are you|kya)\b|
 EXPLAIN_Q = re.compile(r"^\s*(how|what|why|where|who|when|which|explain|tell me|describe|kya|kaise|kaun|kyun|kahan)\b|\b(process|difference|meaning|roles?|steps|workflow|flow)\b", I)
 ABOUT_BOT = re.compile(r"\b(who are you|what are you|what can you do|what do you do|how can you help|what can i ask|your name|are you (a )?(bot|human|ai)|tum kaun|aap kaun|aap kya kar)", I)
 HOW_ARE_YOU = re.compile(r"\bhow are you\b|\bhow'?s it going\b|\baap kaise hain\b|\bkya haal\b", I)
+CASE_Q = re.compile(r"\b(who|whom|where|when|which team|what)\b[^.?!]{0,40}\b(mail(?:ed)?|email(?:ed)?|sent|send|passed|forward\w*|notif\w*|contact|follow|hear|status|happen\w*|next)\b|\b(did|have|has) (you|it|the team|anyone)\b[^.?!]{0,30}\b(mail|email|sent|send|notif\w*|received|get it|forward\w*)|\b(status|update)\b[^.?!]{0,20}\b(case|ticket)\b|\b(my|the) (case|ticket)\b[^.?!]{0,20}\b(status|where|stand)|\bkis ko (bheja|email)", I)
 BYE = re.compile(r"^\s*(bye|goodbye|see you|take care|allah hafiz|khuda hafiz)\b", I)
 FOLLOWUP = re.compile(r"\b(it|that|this|them|those|these|they|still|again|also|same|else|more|then|what about|how about|and|but|why|so)\b|^\s*\S+(\s+\S+)?\s*$", I)   # words that lean on the previous message
 ADD_NOTE = re.compile(r"\badd (this|that|it|more|another|a note)\b[^.?!]{0,25}\b(case|ticket|complaint)\b|\b(update|attach)\b[^.?!]{0,20}\b(case|ticket)\b", I)
@@ -68,6 +69,7 @@ class Session:
     failed_turns: int = 0
     pending_route: Route | None = None
     batch_id: str = ""
+    shown_live: set = field(default_factory=set)     # batches whose live status was already shown, so it is not repeated every message
     category: str = ""
     asked_which: bool = False
     urgent_n: int = 0
@@ -216,6 +218,14 @@ class Helpbot:
         if s.case_refs and ADD_NOTE.search(text):
             self.store.event(s.case_refs[-1], "client", "note", " ".join(m["text"] for m in s.messages if m["role"] == "user")[-500:])
             return Reply(t("noted", lang, ref=s.case_refs[-1]), kind="case", case_ref=s.case_refs[-1])
+        if s.case_refs and CASE_Q.search(text) and not (BATCH.search(text) or CODE.search(text)):     # "who have you mailed it to?": answer about the open case, from its record
+            c = self.store.get(s.case_refs[-1], actor="system")
+            mail = re.sub(r"^(.).*(@.*)$", r"\1***\2", s.email) if s.email else ""
+            if c.get("notified"):
+                sent = t("case_status_sent", lang, team=self.pack.team_name(c["team"])) + (" " + t("case_status_copy", lang, mail=mail) if mail else "")
+            else:
+                sent = t("case_status_unsent", lang, team=self.pack.team_name(c["team"]))
+            return Reply(t("case_status", lang, ref=c["ref"], team=self.pack.team_name(c["team"]), sla=f"{c['sla_hours']:g}") + " " + sent, kind="case", case_ref=c["ref"])
         if WHY_BOT.search(text):          # a question about what the bot itself just did
             if s.case_refs:
                 return Reply(t("why_case", lang, ref=s.case_refs[-1]), kind="answer")
@@ -305,7 +315,9 @@ class Helpbot:
         live, b = "", None
         if s.batch_id:
             b = self.lookup.batch(s.client_id, s.batch_id)
-            live = t("live", lang, b=s.batch_id, status=b["status"], amount=rupees(b.get("amount_masked", "")) or "-", failed=b["failed_count"], at=b["updated_at"]) if b else t("live_missing", lang, b=s.batch_id)
+            live = "" if (not BATCH.search(text) and s.batch_id in s.shown_live) else t("live", lang, b=s.batch_id, status=b["status"], amount=rupees(b.get("amount_masked", "")) or "-", failed=b["failed_count"], at=b["updated_at"]) if b else t("live_missing", lang, b=s.batch_id)
+        if live:
+            s.shown_live.add(s.batch_id)
         lead = live + "\n\n" if live else ""
         g = found[0]["grounding"] if found else 0.0
         need = max(self.pack.routing[rt.category]["min_grounding"], float(cfg.get("min_grounding_floor", 0.4)))
